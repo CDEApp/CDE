@@ -85,12 +85,7 @@ describe("useContextMenus", () => {
     expect(opts.hashCatalogs).toHaveBeenCalledWith([1]);
   });
 
-  it("disables Hash files… for a legacy catalog and for one a job holds", () => {
-    const legacy = { ...catalog(1, "C-one.cde"), sourcePath: "C:\\cats\\C-one.cde" } as CatalogInfo;
-    const a = setup({ catalogs: [legacy] });
-    act(() => a.result.current.onCatalogContextMenu(legacy, 0, 0));
-    expect(a.result.current.menu!.items[3]).toMatchObject({ disabled: true, title: expect.stringMatching(/legacy/i) });
-
+  it("disables Hash files… for a catalog a job holds", () => {
     const held = applyJob(emptyJobs, {
       id: 1,
       kind: "hash",

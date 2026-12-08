@@ -1,14 +1,10 @@
-import type { CatalogInfo, HashJobProgress, HashOptions, HashPreflightResult, HashResult, JobPhase, JobResult } from "./api/types";
+import type { HashJobProgress, HashOptions, HashPreflightResult, HashResult, JobPhase, JobResult } from "./api/types";
 import { toHRString } from "./format";
 
 const n = (v: number) => v.toLocaleString("en-US");
 const files = (v: number) => `${n(v)} ${v === 1 ? "file" : "files"}`;
 
 export const COMPARED_ACROSS_CATALOGS = "Files are compared by size across the catalogs you pick.";
-
-export function isLegacyCatalog(c: Pick<CatalogInfo, "sourcePath">): boolean {
-  return /\.cde$/i.test(c.sourcePath ?? "");
-}
 
 export function hashOptions(filter: string, includeUniqueSizes: boolean): HashOptions | null {
   const f = filter.trim();

@@ -1,5 +1,5 @@
 import { skipSummary } from "./format";
-import { createHashOutcome, hashProgressNote, hashResultNote, isLegacyCatalog } from "./hashJobs";
+import { createHashOutcome, hashProgressNote, hashResultNote } from "./hashJobs";
 import type { CatalogInfo, JobDto, JobState, JobsSnapshot } from "./api/types";
 
 export interface JobsModel {
@@ -111,19 +111,18 @@ export function rescanMenuItem(
     : { label: "Rescan", disabled: false };
 }
 
-export function hashDisabledReason(model: JobsModel, catalog: Pick<CatalogInfo, "catalogId" | "sourcePath">): string | null {
-  if (isLegacyCatalog(catalog)) return "Legacy .cde catalogs cannot be hashed. Migrate it first";
+export function hashDisabledReason(model: JobsModel, catalog: Pick<CatalogInfo, "catalogId">): string | null {
   if (activeCatalogIds(model).has(catalog.catalogId)) return "A job for this catalog is already queued or running";
   return null;
 }
 
-export function hashableCatalogIds(model: JobsModel, catalogs: readonly Pick<CatalogInfo, "catalogId" | "sourcePath">[]): number[] {
+export function hashableCatalogIds(model: JobsModel, catalogs: readonly Pick<CatalogInfo, "catalogId">[]): number[] {
   return catalogs.filter((c) => hashDisabledReason(model, c) === null).map((c) => c.catalogId);
 }
 
-export function hashAllDisabledReason(model: JobsModel, catalogs: readonly Pick<CatalogInfo, "catalogId" | "sourcePath">[]): string | null {
+export function hashAllDisabledReason(model: JobsModel, catalogs: readonly Pick<CatalogInfo, "catalogId">[]): string | null {
   if (catalogs.length === 0) return "No catalogs are loaded";
-  return hashableCatalogIds(model, catalogs).length === 0 ? "No loaded catalog can be hashed now (legacy, or a job holds it)" : null;
+  return hashableCatalogIds(model, catalogs).length === 0 ? "No loaded catalog can be hashed now (a job holds each)" : null;
 }
 
 export function loadBlockedReason(jobsBusy: boolean): string | null {

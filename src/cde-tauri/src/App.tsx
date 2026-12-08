@@ -3,7 +3,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { CdeApiClient } from "./api/client";
 import type { CatalogInfo, CatalogsResponse, EntryRef } from "./api/types";
 import { activeCount, hashableCatalogIds, hashAllDisabledReason, loadBlockedReason } from "./jobsModel";
-import { legacyNotice } from "./legacyMigration";
 import { catalogFile } from "./format";
 import { staleCatalogIds, startupRescanIds } from "./freshness";
 import { useNow } from "./hooks/useNow";
@@ -14,9 +13,9 @@ import { AboutModal } from "./components/AboutModal";
 import { ContextMenu } from "./components/ContextMenu";
 import { EditDescriptionDialog } from "./components/EditDescriptionDialog";
 import { HashCatalogsDialog } from "./components/HashCatalogsDialog";
+import { LegacyNotice } from "./components/LegacyNotice";
 import { MainLayout } from "./components/MainLayout";
 import { MenuBar } from "./components/MenuBar";
-import { MigrateLegacyDialog } from "./components/MigrateLegacyDialog";
 import { NewCatalogDialog } from "./components/NewCatalogDialog";
 import { RootUnreachableModal } from "./components/RootUnreachableModal";
 import { SearchBar, type SearchPrefill } from "./components/SearchBar";
@@ -28,7 +27,6 @@ import { useCatalogSelection } from "./hooks/useCatalogSelection";
 import { useColourRules } from "./hooks/useColourRules";
 import { useContextMenus } from "./hooks/useContextMenus";
 import { useJobs } from "./hooks/useJobs";
-import { useLegacyMigration } from "./hooks/useLegacyMigration";
 import { useNewCatalog } from "./hooks/useNewCatalog";
 import { useResultsFilter } from "./hooks/useResultsFilter";
 import { useRowSelection } from "./hooks/useRowSelection";
@@ -63,7 +61,6 @@ export default function App() {
   const { getClient, getUi, setStatus } = sidecar;
   const colours = useColourRules({ getClient });
   const shell = useShellActions({ getClient });
-  const legacy = useLegacyMigration({ getUi });
   const newCatalog = useNewCatalog({ getUi });
 
   const showDirectory = useCallback(() => setView((v) => showView(v, "directory")), []);
@@ -103,16 +100,11 @@ export default function App() {
   // Rescan-on-startup runs once, for the first load of the session, and only after the window is up.
   const startupChecked = useRef(false);
   const startupIds = useRef<number[]>([]);
-  const { promptFor } = legacy;
-  const onLoaded = useCallback(
-    (loaded: CatalogsResponse) => {
-      promptFor(loaded);
-      if (startupChecked.current) return;
-      startupChecked.current = true;
-      startupIds.current = startupRescanIds(loaded, new Date());
-    },
-    [promptFor],
-  );
+  const onLoaded = useCallback((loaded: CatalogsResponse) => {
+    if (startupChecked.current) return;
+    startupChecked.current = true;
+    startupIds.current = startupRescanIds(loaded, new Date());
+  }, []);
   const catalogsState = useCatalogs({ getClient, getUi, setStatus, isBlocked, onBeforeReload, onLoaded });
   const { catalogs, refreshCatalogs, remountRoot } = catalogsState;
   const catalogList = catalogs?.catalogs ?? NO_CATALOGS;
@@ -283,36 +275,24 @@ export default function App() {
         onStatus={setStatus}
       />
 
-      <StatusBar
-        catalogs={catalogs}
-        resultCount={search.results.length}
-        summary={resultsSummary}
-        searchTiming={sidecar.status || search.timing}
-        activeJobCount={activeCount(jobs.model)}
-        onShowJobs={() => setView((v) => showView(v, "jobs"))}
-        legacyNotice={legacyNotice(catalogs?.legacyCatalogs ?? [])}
-        onMigrate={legacy.show}
-        staleCount={staleIds.length}
-        staleAfterDays={staleAfterDays}
-        onRescanStale={() => void jobs.rescanMany(staleIds)}
-      />
+      <div>
+        <LegacyNotice legacy={catalogs?.legacyCatalogs ?? []} catalogDir={catalogs?.catalogDir ?? null} />
+        <StatusBar
+          catalogs={catalogs}
+          resultCount={search.results.length}
+          summary={resultsSummary}
+          searchTiming={sidecar.status || search.timing}
+          activeJobCount={activeCount(jobs.model)}
+          onShowJobs={() => setView((v) => showView(v, "jobs"))}
+          staleCount={staleIds.length}
+          staleAfterDays={staleAfterDays}
+          onRescanStale={() => void jobs.rescanMany(staleIds)}
+        />
+      </div>
       <ContextMenu menu={menus.menu} onClose={menus.close} />
       <RootUnreachableModal rootPath={jobs.unreachableRoot} onClose={jobs.clearUnreachable} />
       <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
       <SearchSyntaxModal opened={syntaxOpen} onClose={() => setSyntaxOpen(false)} />
-      <MigrateLegacyDialog
-        opened={legacy.open}
-        legacy={catalogs?.legacyCatalogs ?? []}
-        folder={catalogs?.catalogDir ?? ""}
-        blockedReason={jobs.busy ? "Unavailable while catalog jobs are queued, running or finishing; try again when they finish." : null}
-        client={client}
-        onNotNow={() => legacy.dismiss(catalogs?.catalogDir)}
-        onFinished={() => {
-          // The report has been seen: don't open again by itself here (failures stay in the status-bar notice).
-          legacy.dismiss(catalogs?.catalogDir);
-          reload();
-        }}
-      />
       <EditDescriptionDialog catalog={editingDescription} onSave={catalogsState.saveDescription} onClose={() => setEditingDescription(null)} />
       <HashCatalogsDialog
         initialCatalogIds={hashingIds}

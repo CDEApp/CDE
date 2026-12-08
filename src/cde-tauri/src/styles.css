@@ -273,6 +273,8 @@ tbody tr:hover { background: var(--row-hover); }
   background: #4a3d12; color: #f1e2a8; border-bottom: 1px solid var(--border);
 }
 .stale-banner button { padding: 0 8px; }
+.legacy-notice code { font-family: Consolas, monospace; user-select: all; padding: 0 6px; background: rgba(0, 0, 0, 0.3); }
+.legacy-notice a { color: inherit; }
 .results-filter { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-bottom: 1px solid var(--border); }
 .results-filter input[type="text"] { flex: 0 1 280px; min-width: 120px; }
 .results-filter .filter-count { color: #8a8a8a; white-space: nowrap; }

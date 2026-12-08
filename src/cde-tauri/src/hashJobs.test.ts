@@ -5,7 +5,6 @@ import {
   hashProgressNote,
   hashResultNote,
   hashToast,
-  isLegacyCatalog,
 } from "./hashJobs";
 
 describe("hashOptions", () => {
@@ -60,13 +59,5 @@ describe("hash job text", () => {
     const t = hashToast({ filesHashed: 2, filesFailed: 1 });
     expect(t.color).toBe("orange");
     expect(t.message).toContain("1 file could not be read and stay unhashed");
-  });
-});
-
-describe("isLegacyCatalog", () => {
-  it("is true only for a .cde source file", () => {
-    expect(isLegacyCatalog({ sourcePath: "C:\\x\\a.cde" })).toBe(true);
-    expect(isLegacyCatalog({ sourcePath: "C:\\x\\a.cdex" })).toBe(false);
-    expect(isLegacyCatalog({ sourcePath: null })).toBe(false);
   });
 });

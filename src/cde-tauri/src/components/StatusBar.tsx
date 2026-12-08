@@ -12,9 +12,6 @@ interface Props {
   /** Queued and running jobs; the count links to the Jobs tab, where they can be cancelled. */
   activeJobCount?: number;
   onShowJobs?: () => void;
-  /** Legacy catalogs that were not loaded ("N legacy catalogs not loaded"), with a Migrate… action; null for none. */
-  legacyNotice?: string | null;
-  onMigrate?: () => void;
   /** Catalogs older than the stale threshold; 0 hides the notice. */
   staleCount?: number;
   staleAfterDays?: number;
@@ -29,8 +26,6 @@ export function StatusBar({
   searchTiming,
   activeJobCount = 0,
   onShowJobs,
-  legacyNotice = null,
-  onMigrate,
   staleCount = 0,
   staleAfterDays = 0,
   onRescanStale,
@@ -48,14 +43,6 @@ export function StatusBar({
       <span>Catalogs loaded: {catalogs?.catalogsLoaded ?? 0}</span>
       <span>Memory: {catalogs ? mb(catalogs.memoryBytes) : "-"}</span>
       <span>{searchTiming}</span>
-      {legacyNotice && (
-        <span className="rescan-status">
-          {legacyNotice}
-          <button onClick={() => onMigrate?.()} title="Convert the legacy .cde catalogs to the faster .cdex format">
-            Migrate…
-          </button>
-        </span>
-      )}
       {staleText && (
         <span className="rescan-status">
           {staleText}
