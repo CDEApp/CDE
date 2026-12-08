@@ -19,12 +19,21 @@ public static class HashCatalogTargets
     public static IList<string> Resolve(string catalogPath, ICatalogRepository repository, out string problem)
     {
         ArgumentNullException.ThrowIfNull(repository);
+        return Resolve(catalogPath, () => repository.GetColumnarFileList(["./"]), out problem);
+    }
+
+    /// <summary>As the repository overload, finding the catalogs by file name.</summary>
+    public static IList<string> Resolve(string catalogPath, out string problem) =>
+        Resolve(catalogPath, () => CatalogFiles.FindCdex(["./"]), out problem);
+
+    private static IList<string> Resolve(string catalogPath, Func<IList<string>> findAll, out string problem)
+    {
         problem = null;
 
         if (string.IsNullOrWhiteSpace(catalogPath))
         {
-            var all = repository.GetColumnarFileList(["./"]);
-            if (all.Count == 0) problem = "No .cdex catalogs found. Run 'cde migrate' to create them first.";
+            var all = findAll();
+            if (all.Count == 0) problem = "No .cdex catalogs found. Run cde-migrate to convert legacy .cde catalogs, or cde scan to create new ones.";
             return all;
         }
 
@@ -32,7 +41,7 @@ public static class HashCatalogTargets
         if (!File.Exists(catalogPath))
             problem = $"Catalog file not found: {catalogPath}";
         else if (string.Equals(extension, ".cde", StringComparison.OrdinalIgnoreCase))
-            problem = $"{catalogPath} is a legacy .cde catalog. Run 'cde migrate {catalogPath}' to convert it first.";
+            problem = $"{catalogPath} is a legacy .cde catalog. Run cde-migrate to convert it first.";
         else if (!string.Equals(extension, ".cdex", StringComparison.OrdinalIgnoreCase))
             problem = $"{catalogPath} is not a .cdex catalog.";
 

@@ -26,16 +26,14 @@ public class HashCatalogCommandHandler : IRequestHandler<HashCatalogCommand>
     private readonly Duplication _duplication;
     private readonly Serilog.ILogger _logger;
     private readonly IApplicationDiagnostics _applicationDiagnostics;
-    private readonly ICatalogRepository _catalogRepository;
     private readonly IMessageBus _messageBus;
 
     public HashCatalogCommandHandler(Serilog.ILogger logger, IApplicationDiagnostics applicationDiagnostics,
-        Duplication duplication, ICatalogRepository catalogRepository, IMessageBus messageBus)
+        Duplication duplication, IMessageBus messageBus)
     {
         _logger = logger;
         _applicationDiagnostics = applicationDiagnostics;
         _duplication = duplication;
-        _catalogRepository = catalogRepository;
         _messageBus = messageBus;
     }
 
@@ -43,7 +41,7 @@ public class HashCatalogCommandHandler : IRequestHandler<HashCatalogCommand>
     {
         // Hash operates on the columnar .cdex catalogs straight from their memory-mapped readers (no
         // pointer tree, issue #40), then rewrites each catalog with its new hashes.
-        var cdexFiles = HashCatalogTargets.Resolve(request.CatalogPath, _catalogRepository, out var problem);
+        var cdexFiles = HashCatalogTargets.Resolve(request.CatalogPath, out var problem);
         if (cdexFiles.Count == 0)
         {
             _logger.Warning("{Problem}", problem);

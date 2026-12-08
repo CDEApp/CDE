@@ -32,7 +32,7 @@ public class FindDuplicateCommandHandler : IRequestHandler<FindDuplicatesCommand
         var cdexFiles = _catalogRepository.GetColumnarFileList(["./"]);
         if (cdexFiles.Count == 0)
         {
-            _logger.Warning("No .cdex catalogs found. Run 'cde migrate' to create them first.");
+            _logger.Warning("No .cdex catalogs found. Run cde-migrate to convert legacy .cde catalogs, or cde scan to create new ones.");
             return Task.CompletedTask;
         }
 

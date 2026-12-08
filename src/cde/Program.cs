@@ -54,7 +54,6 @@ public static class Program
         typeof(MigrateOptions),
         typeof(HashOptions),
         typeof(DupesOptions),
-        typeof(TreeDumpOptions),
         typeof(ReplOptions),
         typeof(FindPathOptions),
         typeof(UpdateOptions),
@@ -82,12 +81,10 @@ public static class Program
                 var parsed = GetParserResult(args);
                 if (parsed is Parsed<object> ok)
                 {
-                    await DispatchAsync(ok.Value).ConfigureAwait(false);
+                    return await DispatchAsync(ok.Value).ConfigureAwait(false);
                 }
-                else
-                {
-                    CustomHelpText.DisplayHelp(parsed);
-                }
+
+                CustomHelpText.DisplayHelp(parsed);
                 return 0;
             }
         }
@@ -133,53 +130,49 @@ public static class Program
     }
 
     /// <summary>
-    /// Routes a parsed verb to its command. Bus-backed commands are awaited directly; the synchronous
-    /// (interactive / inspection) commands are adapted to a completed task via <see cref="RunSync"/>.
+    /// Routes a parsed verb to its command and returns the exit code. Bus-backed commands are awaited directly; the
+    /// synchronous (interactive / inspection) commands are adapted to a completed task via <see cref="RunSync"/>.
     /// </summary>
-    private static Task DispatchAsync(object options) => options switch
+    private static async Task<int> DispatchAsync(object options)
     {
-        ScanOptions o => _app.CreateCacheAsync(o),
-        FindOptions o => RunFind(o, o.Value, "--find"),
-        FindPathOptions o => RunFind(o, o.Value, "--findpath"),
-        EverythingOptions o => RunFind(o, o.Value, FindService.ParamFind, everything: true),
-        GrepOptions o => RunFind(o, o.Value, "--grep"),
-        GrepPathOptions o => RunFind(o, o.Value, "--greppath"),
-        ReplGrepPathOptions o => RunSync(() => _app.FindRepl(FindService.ParamGrepPath, o.Value)),
-        ReplGrepOptions o => RunSync(() => _app.FindRepl(FindService.ParamGrep, o.Value)),
-        ReplFindOptions o => RunSync(() => _app.FindRepl(FindService.ParamFind, o.Value)),
-        MigrateOptions o => RunSync(() => _app.Migrate(o)),
-        HashOptions o => HashAsync(o),
-        DupesOptions o => DupesAsync(o),
-        TreeDumpOptions => RunSync(_app.PrintPathsHaveHash),
-        ReplOptions => RunSync(CdeApp.InvokeRepl),
-        UpdateOptions o => _app.UpdateAsync(o),
-        _ => Task.CompletedTask,
-    };
+        switch (options)
+        {
+            case ScanOptions o: await _app.CreateCacheAsync(o).ConfigureAwait(false); return 0;
+            case FindOptions o: return RunFind(o, o.Value, "--find");
+            case FindPathOptions o: return RunFind(o, o.Value, "--findpath");
+            case EverythingOptions o: return RunFind(o, o.Value, FindService.ParamFind, everything: true);
+            case GrepOptions o: return RunFind(o, o.Value, "--grep");
+            case GrepPathOptions o: return RunFind(o, o.Value, "--greppath");
+            case ReplGrepPathOptions o: return _app.FindRepl(FindService.ParamGrepPath, o.Value);
+            case ReplGrepOptions o: return _app.FindRepl(FindService.ParamGrep, o.Value);
+            case ReplFindOptions o: return _app.FindRepl(FindService.ParamFind, o.Value);
+            case MigrateOptions o: return CdeApp.Migrate(o);
+            case HashOptions o: return await HashAsync(o).ConfigureAwait(false);
+            case DupesOptions o: return await DupesAsync(o).ConfigureAwait(false);
+            case ReplOptions: CdeApp.InvokeRepl(); return 0;
+            case UpdateOptions o: return await _app.UpdateAsync(o).ConfigureAwait(false);
+            default: return 0;
+        }
+    }
 
     // The format is resolved first, so a bad combination of options fails before anything is written.
-    private static Task RunFind(MatchOptions o, string value, string param, bool everything = false) => RunSync(() =>
+    private static int RunFind(MatchOptions o, string value, string param, bool everything = false)
     {
         using var output = MachineOutput.Open(o.ResolveFormat(), EntryRecords.FindColumns);
-        _app.RunFind(value, param, o.Template, o.Filter, everything, output?.Writer);
-    });
+        return _app.RunFind(value, param, o.Template, o.Filter, everything, output?.Writer);
+    }
 
-    private static async Task HashAsync(HashOptions o)
+    private static async Task<int> HashAsync(HashOptions o)
     {
         var selection = HashSelection.Parse(o.Filter, o.IncludeUniqueSizes);
         using var output = MachineOutput.Open(o.ResolveFormat(), EntryRecords.HashColumns);
-        await _app.HashCatalogAsync(o.Path, output?.Writer, selection).ConfigureAwait(false);
+        return await _app.HashCatalogAsync(o.Path, output?.Writer, selection).ConfigureAwait(false);
     }
 
-    private static async Task DupesAsync(DupesOptions o)
+    private static async Task<int> DupesAsync(DupesOptions o)
     {
         using var output = MachineOutput.Open(o.ResolveFormat(), EntryRecords.DupesColumns);
-        await _app.FindDupesAsync(output?.Writer).ConfigureAwait(false);
-    }
-
-    private static Task RunSync(Action action)
-    {
-        action();
-        return Task.CompletedTask;
+        return await _app.FindDupesAsync(output?.Writer).ConfigureAwait(false);
     }
 
     private static void BreakConsole(object sender, ConsoleCancelEventArgs e)
