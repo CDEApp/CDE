@@ -22,37 +22,44 @@ public class SymlinkedCatalogTests
     [Test]
     public async Task Hashing_a_catalog_opened_through_a_symlink_saves_its_hashes()
     {
-        var dir = Directory.CreateTempSubdirectory("cde-probe").FullName;
-        var data = Path.Combine(dir, "data");
-        Directory.CreateDirectory(data);
-        File.WriteAllBytes(Path.Combine(data, "one.bin"), new byte[4096]);
-        File.WriteAllBytes(Path.Combine(data, "two.bin"), new byte[4096]);
-        var config = Substitute.For<IConfiguration>();
-        config.ProgressUpdateInterval.Returns(100);
-        config.HashFirstPassSize.Returns(1024);
-        config.DegreesOfParallelism.Returns(1);
-        config.Config.Returns(new AppConfigurationSection { Display = new DisplaySection { ConsoleLogToSeq = true } });
-        var root = new RootEntry(config);
-        root.PopulateRoot(data);
-        var real = Path.Combine(dir, "store", "data.cdex");
-        Directory.CreateDirectory(Path.GetDirectoryName(real)!);
-        ColumnarFormat.Write(root, real);
-        var link = Path.Combine(dir, "data.cdex");
+        var dir = Directory.CreateTempSubdirectory("cde-symlink").FullName;
         try
         {
-            File.CreateSymbolicLink(link, real);
+            var data = Path.Combine(dir, "data");
+            Directory.CreateDirectory(data);
+            File.WriteAllBytes(Path.Combine(data, "one.bin"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(data, "two.bin"), new byte[4096]);
+            var config = Substitute.For<IConfiguration>();
+            config.ProgressUpdateInterval.Returns(100);
+            config.HashFirstPassSize.Returns(1024);
+            config.DegreesOfParallelism.Returns(1);
+            config.Config.Returns(new AppConfigurationSection { Display = new DisplaySection { ConsoleLogToSeq = true } });
+            var root = new RootEntry(config);
+            root.PopulateRoot(data);
+            var real = Path.Combine(dir, "store", "data.cdex");
+            Directory.CreateDirectory(Path.GetDirectoryName(real)!);
+            ColumnarFormat.Write(root, real);
+            var link = Path.Combine(dir, "data.cdex");
+            try
+            {
+                File.CreateSymbolicLink(link, real);
+            }
+            catch (System.Exception ex) when (ex is IOException or System.UnauthorizedAccessException)
+            {
+                Assert.Ignore($"symbolic links are not allowed here: {ex.Message}");
+            }
+            var duplication = new Duplication(Substitute.For<ILogger>(), config, Substitute.For<IApplicationDiagnostics>(),
+                new OperationCancellation());
+
+            await ColumnarCatalogHashing.HashAndSave(duplication, new List<string> { link }, null);
+
+            using var fresh = new ColumnarCatalogReader(link);
+            var i = Enumerable.Range(1, fresh.Count - 1).Single(n => fresh.Name(n) == "one.bin");
+            Assert.That(fresh.Flags(i) & EFlags.HashDone, Is.EqualTo(EFlags.HashDone));
         }
-        catch (System.Exception ex) when (ex is IOException or System.UnauthorizedAccessException)
+        finally
         {
-            Assert.Ignore($"symbolic links are not allowed here: {ex.Message}");
+            Directory.Delete(dir, recursive: true);
         }
-        var duplication = new Duplication(Substitute.For<ILogger>(), config, Substitute.For<IApplicationDiagnostics>(),
-            new OperationCancellation());
-
-        await ColumnarCatalogHashing.HashAndSave(duplication, new List<string> { link }, null);
-
-        using var fresh = new ColumnarCatalogReader(link);
-        var i = Enumerable.Range(1, fresh.Count - 1).Single(n => fresh.Name(n) == "one.bin");
-        Assert.That(fresh.Flags(i) & EFlags.HashDone, Is.EqualTo(EFlags.HashDone));
     }
 }
