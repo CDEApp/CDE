@@ -94,4 +94,18 @@ public class CreateCacheCommandHandlerTests
 
         Assert.That(ScannedDescription(), Is.EqualTo("work"));
     }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_scan_replaces_an_old_catalog_that_can_no_longer_be_read(bool cli)
+    {
+        await Handler(cli).OnHandle(new CreateCacheCommand(_data), CancellationToken.None);
+        var catalog = Directory.GetFiles(_dir, "*.cdex").Single();
+        File.WriteAllText(catalog, "not a catalog, but longer than a catalog header so it gets past the length check........................................................................................................");
+
+        await Handler(cli).OnHandle(new CreateCacheCommand(_data), CancellationToken.None);
+
+        using var reader = new ColumnarCatalogReader(catalog);
+        Assert.That(reader.Count, Is.GreaterThan(1));
+    }
 }

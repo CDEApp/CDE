@@ -92,6 +92,14 @@ public class DamagedCatalogTests
     }
 
     [Test]
+    public void A_metadata_column_too_short_for_its_contents_is_refused_as_invalid_data()
+    {
+        PatchColumn(ColumnarFormat.Col.Meta, length: 3);
+
+        Assert.Throws<InvalidDataException>(() => new ColumnarCatalogReader(_cdex).Dispose());
+    }
+
+    [Test]
     public void A_damaged_catalog_releases_the_file()
     {
         Truncate(ColumnarFormat.HeaderSize + 8);
