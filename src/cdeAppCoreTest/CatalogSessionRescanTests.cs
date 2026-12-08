@@ -266,6 +266,33 @@ public class CatalogSessionRescanTests
     }
 
     [Test]
+    public async Task Rescan_of_a_catalog_loaded_through_a_symlink_replaces_the_linked_file()
+    {
+        var data = MakeData("d1", "a.txt");
+        var real = ScanToCdex(data, "one.cdex");
+        var link = Path.Combine(_dir, "link.cdex");
+        try
+        {
+            File.CreateSymbolicLink(link, real);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Assert.Ignore($"symbolic links are not allowed here: {ex.Message}");
+        }
+        var s = LoadCdex(link);
+        File.WriteAllText(Path.Combine(data, "b.txt"), "b");
+
+        await s.RescanAsync(0);
+
+        Assert.That(new FileInfo(link).LinkTarget, Is.Not.Null, "the link is still a link");
+        Assert.That(RootNames(s, 0), Is.EqualTo(new[] { "a.txt", "b.txt" }));
+        using var onDisk = new ColumnarCatalogReader(real);
+        Assert.That(onDisk.Count, Is.EqualTo(3));
+        Assert.That(Directory.GetFiles(_dir, "*.tmp", SearchOption.AllDirectories)
+            .Concat(Directory.GetFiles(_dir, "*.old", SearchOption.AllDirectories)), Is.Empty);
+    }
+
+    [Test]
     public async Task Rescan_replaces_an_old_catalog_file_that_can_no_longer_be_read()
     {
         var data = MakeData("d1", "a.txt");

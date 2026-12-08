@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using cdeLib;
 using cdeLib.Catalog;
 using cdeLib.Entities;
+using cdeLib.Entities.Columnar;
 using cdeLib.Infrastructure.Config;
 using NSubstitute;
 using NUnit.Framework;
@@ -54,5 +55,43 @@ public class CreateCacheCommandHandlerTests
         Assert.That(children.Keys, Is.EquivalentTo(new[] { "kept", "node_modules" }));
         Assert.That(children["kept"].Children.Select(c => c.Path), Is.EquivalentTo(new[] { "a.txt" }));
         Assert.That(children["node_modules"].Children ?? [], Is.Empty);
+    }
+
+    private static IRequestHandler<CreateCacheCommand> Handler(bool cli)
+    {
+        var config = Substitute.For<IConfiguration>();
+        config.ProgressUpdateInterval.Returns(5000);
+        var bus = Substitute.For<IMessageBus>();
+        return cli
+            ? new cde.ScanProgress.CreateCacheCommandHandler(config, bus, new OperationCancellation())
+            : new CreateCacheCommandHandler(config, bus, new OperationCancellation());
+    }
+
+    private string ScannedDescription()
+    {
+        using var reader = new ColumnarCatalogReader(Directory.GetFiles(_dir, "*.cdex").Single());
+        return reader.Description;
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_scan_without_a_description_keeps_the_description_of_the_catalog_it_replaces(bool cli)
+    {
+        await Handler(cli).OnHandle(new CreateCacheCommand(_data) { Description = "holiday photos" }, CancellationToken.None);
+
+        await Handler(cli).OnHandle(new CreateCacheCommand(_data), CancellationToken.None);
+
+        Assert.That(ScannedDescription(), Is.EqualTo("holiday photos"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_scan_with_a_description_replaces_the_old_one(bool cli)
+    {
+        await Handler(cli).OnHandle(new CreateCacheCommand(_data) { Description = "holiday photos" }, CancellationToken.None);
+
+        await Handler(cli).OnHandle(new CreateCacheCommand(_data) { Description = "work" }, CancellationToken.None);
+
+        Assert.That(ScannedDescription(), Is.EqualTo("work"));
     }
 }
