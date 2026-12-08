@@ -118,9 +118,18 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
         }
 
         Log.Information("Found cache \"{FileName}\", Updating hashes for new scan from cache file", cdexName);
-        using var reader = new ColumnarCatalogReader(cdexName);
-        ColumnarHashReuse.CopyHashes(reader, re);
-        re.Description = reader.Description;
+        try
+        {
+            using var reader = new ColumnarCatalogReader(cdexName);
+            ColumnarHashReuse.CopyHashes(reader, re);
+            re.Description = reader.Description;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            // Reuse only saves rehashing: an unreadable old catalog is replaced by this scan.
+            Log.Warning("Could not read \"{FileName}\" ({Reason}); it is replaced without reusing its hashes or description",
+                cdexName, ex.Message);
+        }
     }
 
     private static void ReportScanSummary(RootEntry re, string cdexName, System.Diagnostics.Stopwatch sw)

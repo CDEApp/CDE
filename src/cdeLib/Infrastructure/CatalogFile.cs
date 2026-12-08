@@ -22,9 +22,9 @@ public static partial class CatalogFile
         {
             return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
         }
-        catch (FileNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return path; // a new catalog
+            return path; // a new catalog; a missing folder fails later where the save reports it
         }
     }
 

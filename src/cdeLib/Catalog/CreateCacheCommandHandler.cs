@@ -50,9 +50,17 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
             {
                 Console.WriteLine($"Found cache \"{cdexName}\"");
                 Console.WriteLine("Updating hashes on new scan from found cache file.");
-                using var reader = new ColumnarCatalogReader(cdexName);
-                ColumnarHashReuse.CopyHashes(reader, re);
-                re.Description = reader.Description;
+                try
+                {
+                    using var reader = new ColumnarCatalogReader(cdexName);
+                    ColumnarHashReuse.CopyHashes(reader, re);
+                    re.Description = reader.Description;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+                {
+                    // Reuse only saves rehashing: an unreadable old catalog is replaced by this scan.
+                    Console.WriteLine($"Could not read \"{cdexName}\" ({ex.Message}); it is replaced without reusing its hashes or description.");
+                }
             }
 
             re.SortAllChildrenByPath();

@@ -121,21 +121,29 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
         }
 
         // Parse the metadata blob (small, read once).
-        var meta = Bytes(ColumnarFormat.Col.Meta);
-        var mp = 0;
-        RootPath = ReadLenString(meta, ref mp);
-        VolumeName = ReadLenString(meta, ref mp);
-        DefaultFileName = ReadLenString(meta, ref mp);
-        ActualFileName = ReadLenString(meta, ref mp);
-        DriveLetterHint = ReadLenString(meta, ref mp);
-        Description = ReadLenString(meta, ref mp);
-        AvailSpace = ReadI64(meta, ref mp);
-        TotalSpace = ReadI64(meta, ref mp);
-        ScanStartUtcTicks = ReadI64(meta, ref mp);
-        ScanEndUtcTicks = ReadI64(meta, ref mp);
-        RootSize = ReadI64(meta, ref mp);
-        RootFileEntryCount = (uint)ReadI32(meta, ref mp);
-        RootDirEntryCount = (uint)ReadI32(meta, ref mp);
+        try
+        {
+            var meta = Bytes(ColumnarFormat.Col.Meta);
+            var mp = 0;
+            RootPath = ReadLenString(meta, ref mp);
+            VolumeName = ReadLenString(meta, ref mp);
+            DefaultFileName = ReadLenString(meta, ref mp);
+            ActualFileName = ReadLenString(meta, ref mp);
+            DriveLetterHint = ReadLenString(meta, ref mp);
+            Description = ReadLenString(meta, ref mp);
+            AvailSpace = ReadI64(meta, ref mp);
+            TotalSpace = ReadI64(meta, ref mp);
+            ScanStartUtcTicks = ReadI64(meta, ref mp);
+            ScanEndUtcTicks = ReadI64(meta, ref mp);
+            RootSize = ReadI64(meta, ref mp);
+            RootFileEntryCount = (uint)ReadI32(meta, ref mp);
+            RootDirEntryCount = (uint)ReadI32(meta, ref mp);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            Dispose();
+            throw new InvalidDataException($"damaged CDEX catalog, the Meta column is too short for its contents: {path}");
+        }
     }
 
     // Columns are read straight from the mapping, so a column past the end of a truncated file would read unmapped memory.
@@ -145,8 +153,9 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
         for (var c = 0; c < ColumnarFormat.ColumnCount; c++)
         {
             var col = (ColumnarFormat.Col)c;
-            if (_off[c] < ColumnarFormat.HeaderSize || _len[c] < 0 || _len[c] > int.MaxValue || _off[c] > _openedLength - _len[c])
+            if (_off[c] < ColumnarFormat.HeaderSize || _len[c] < 0 || _off[c] > _openedLength - _len[c])
                 return $"the {col} column lies outside the file";
+            if (_len[c] > int.MaxValue) return $"the {col} column is larger than the 2 GB this reader can read";
             if (_len[c] < MinimumLength(col)) return $"the {col} column is too short for {Count} entries";
         }
 
