@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using cdeLib.Duplicates;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
+using cdeLib.Infrastructure;
 using cdeLib.Output;
 
 namespace cdeLib.Hashing;
@@ -28,8 +29,8 @@ public static class ColumnarCatalogHashing
     /// catalog as it was, when it is cancelled before all the catalogs are written beside themselves. Once they are,
     /// they are moved into place and the run is no longer cancellable.</param>
     /// <param name="replace">Puts a hashed copy (first argument) in place of its catalog (second argument), whose
-    /// mapping this run has released. Null moves the file over the catalog. A host that keeps the catalog mapped
-    /// passes its own swap. An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> from it fails
+    /// mapping this run has released. Null is <see cref="CatalogFile.Replace(string, string)"/>. A host that keeps the
+    /// catalog mapped passes its own swap. An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> from it fails
     /// that catalog only.</param>
     /// <returns>How many files of the saved catalogs got a new usable hash. A file that was partially hashed and then
     /// fully hashed counts once, unlike <see cref="Duplication.FilesHashed"/>, which counts hash reads.</returns>
@@ -39,7 +40,7 @@ public static class ColumnarCatalogHashing
     {
         ArgumentNullException.ThrowIfNull(duplication);
         ArgumentNullException.ThrowIfNull(cdexFiles);
-        replace ??= static (staged, catalog) => File.Move(staged, catalog, overwrite: true);
+        replace ??= CatalogFile.Replace;
 
         var readers = new List<ColumnarCatalogReader>(cdexFiles.Count);
         long filesNewlyHashed = 0;

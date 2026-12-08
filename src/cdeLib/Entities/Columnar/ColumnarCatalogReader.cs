@@ -64,8 +64,18 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
     public ColumnarCatalogReader(string path)
     {
         FilePath = path;
-        _mmf = MemoryMappedFile.CreateFromFile(path, FileMode.Open, mapName: null,
-            capacity: 0, MemoryMappedFileAccess.Read);
+        // Delete-sharing lets cde scan or cde hash in another process replace the file while it is mapped here.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try
+        {
+            _mmf = MemoryMappedFile.CreateFromFile(stream, mapName: null, capacity: 0, MemoryMappedFileAccess.Read,
+                HandleInheritability.None, leaveOpen: false);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
         _view = _mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         _view.SafeMemoryMappedViewHandle.AcquirePointer(ref _base);
 

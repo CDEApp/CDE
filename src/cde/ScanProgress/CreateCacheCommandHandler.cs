@@ -76,7 +76,7 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
 
             ScanProgressConsole.EnqueueMessage("Saving catalog...");
             re.ActualFileName = cdexName;
-            await Task.Run(() => ColumnarFormat.Write(re, cdexName), cancellationToken)
+            await Task.Run(() => Save(re, cdexName), cancellationToken)
                 .ConfigureAwait(false);
             ScanProgressConsole.EnqueueMessage($"Saved to {cdexName}");
 
@@ -91,6 +91,20 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
         catch (ArgumentException ex)
         {
             Log.Error(ex, "Error: {ErrorMessage}", ex.Message);
+        }
+    }
+
+    private static void Save(RootEntry re, string cdexName)
+    {
+        try
+        {
+            ColumnarFormat.Write(re, cdexName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new CatalogSaveFailedException(
+                $"Could not save {cdexName}: {ex.Message} If another program, such as cde-tauri or cdeWin, has this " +
+                "catalog loaded, close it there, or rescan the catalog from the app.", ex);
         }
     }
 

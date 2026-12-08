@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Autofac;
 using cde.CommandLine;
+using cde.ScanProgress;
 using cdeLib;
 using cdeLib.Hashing;
 using cdeLib.Output;
@@ -96,10 +97,9 @@ public static class Program
             await Console.Error.WriteLineAsync($"error: {ex.Message}").ConfigureAwait(false);
             return 1;
         }
-        catch (Exception ex) when (FindHashFailure(ex) is { } hashFailure)
+        catch (Exception ex) when (FindReportedFailure(ex) is { } failure)
         {
-            // a hash run that did not complete (the hashes computed so far were saved): summary line, exit 1
-            await Console.Error.WriteLineAsync(hashFailure.Message).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(failure.Message).ConfigureAwait(false);
             return 1;
         }
         catch (OperationCanceledException)
@@ -115,16 +115,16 @@ public static class Program
     }
 
     // The message bus or Task plumbing may wrap the exception, so look through the inner exceptions.
-    private static HashFailedException FindHashFailure(Exception ex)
+    private static Exception FindReportedFailure(Exception ex)
     {
         for (var e = ex; e != null; e = e.InnerException)
         {
-            if (e is HashFailedException h) return h;
+            if (e is HashFailedException or CatalogSaveFailedException) return e;
             if (e is AggregateException agg)
             {
                 foreach (var inner in agg.InnerExceptions)
                 {
-                    if (FindHashFailure(inner) is { } found) return found;
+                    if (FindReportedFailure(inner) is { } found) return found;
                 }
             }
         }

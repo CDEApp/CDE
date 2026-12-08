@@ -17,11 +17,6 @@ using ILogger = cdeLib.Infrastructure.ILogger;
 
 namespace cdeLibTest.Columnar;
 
-/// <summary>
-/// Another program (cde-tauri's cdeApi, cdeWin) keeps a catalog mapped while <c>cde scan</c> or <c>cde hash</c>
-/// saves over it. The save must succeed, the open mapping keeps reading the catalog it opened, and a new reader
-/// reads the saved one.
-/// </summary>
 [TestFixture]
 public class ReplaceWhileMappedTests
 {
@@ -33,7 +28,7 @@ public class ReplaceWhileMappedTests
     [TearDown]
     public void TearDown()
     {
-        try { Directory.Delete(_dir, true); } catch (IOException) { /* ignore */ }
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
     private static IConfiguration Config()
