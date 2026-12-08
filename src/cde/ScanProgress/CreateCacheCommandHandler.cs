@@ -65,7 +65,7 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
             }
 
             var cdexName = re.ScanCatalogFileName();
-            ReuseHashesFromExistingCatalog(re, cdexName);
+            ReuseFromExistingCatalog(re, cdexName);
 
             re.SortAllChildrenByPath();
             re.SetSummaryFields();
@@ -107,10 +107,10 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
     }
 
     /// <summary>
-    /// Catalogs are stored in the zero-copy columnar .cdex format. Reuse hashes from an existing
-    /// .cdex (reconstructed into a tree) for this scan path when one is found.
+    /// Catalogs are stored in the zero-copy columnar .cdex format. Reuse the hashes and the description of an
+    /// existing .cdex for this scan path when one is found; a --description given to this scan replaces it later.
     /// </summary>
-    private static void ReuseHashesFromExistingCatalog(RootEntry re, string cdexName)
+    private static void ReuseFromExistingCatalog(RootEntry re, string cdexName)
     {
         if (!File.Exists(cdexName))
         {
@@ -118,8 +118,18 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
         }
 
         Log.Information("Found cache \"{FileName}\", Updating hashes for new scan from cache file", cdexName);
-        using var reader = new ColumnarCatalogReader(cdexName);
-        ColumnarHashReuse.CopyHashes(reader, re);
+        try
+        {
+            using var reader = new ColumnarCatalogReader(cdexName);
+            ColumnarHashReuse.CopyHashes(reader, re);
+            re.Description = reader.Description;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            // Reuse only saves rehashing: an unreadable old catalog is replaced by this scan.
+            Log.Warning("Could not read \"{FileName}\" ({Reason}); it is replaced without reusing its hashes or description",
+                cdexName, ex.Message);
+        }
     }
 
     private static void ReportScanSummary(RootEntry re, string cdexName, System.Diagnostics.Stopwatch sw)

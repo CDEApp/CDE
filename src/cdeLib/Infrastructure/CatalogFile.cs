@@ -13,13 +13,33 @@ namespace cdeLib.Infrastructure;
 public static partial class CatalogFile
 {
     /// <summary>
-    /// Moves <paramref name="staged"/> over <paramref name="target"/>. Throws what <see cref="File.Move(string, string, bool)"/>
+    /// The file a save to <paramref name="path"/> replaces: the final target when the path is a symbolic link, so the
+    /// link stays a link and every path to the catalog sees the save.
+    /// </summary>
+    public static string SavePath(string path)
+    {
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return path; // a new catalog; a missing folder fails later where the save reports it
+        }
+    }
+
+    /// <summary>Where a save to <paramref name="path"/> writes the new catalog before it replaces the old one.</summary>
+    public static string StagingPath(string path) => SavePath(path) + ".tmp";
+
+    /// <summary>
+    /// Moves <paramref name="staged"/> over <paramref name="target"/>, or over the file it links to. Throws what <see cref="File.Move(string, string, bool)"/>
     /// throws when the target cannot be replaced, and then leaves both files as they were.
     /// </summary>
     public static void Replace(string staged, string target) => Replace(staged, target, TryPosixRename);
 
     internal static void Replace(string staged, string target, Func<string, string, bool> tryPosixRename)
     {
+        target = SavePath(target);
         if (OperatingSystem.IsWindows() && tryPosixRename(Path.GetFullPath(staged), Path.GetFullPath(target))) return;
         File.Move(staged, target, overwrite: true);
     }

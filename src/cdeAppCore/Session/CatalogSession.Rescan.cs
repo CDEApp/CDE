@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using cdeAppCore.Dtos;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
+using cdeLib.Infrastructure;
 using cdeLib.Entities.Soa;
 
 namespace cdeAppCore.Session;
@@ -87,7 +88,7 @@ public sealed partial class CatalogSession
 
         // Legacy .cde: the new catalog is a .cdex beside it (the old file becomes .cde.bak at swap).
         var target = legacy ? Path.ChangeExtension(slot.SourcePath, ".cdex") : slot.SourcePath;
-        var tmp = target + ".tmp";
+        var tmp = CatalogFile.StagingPath(target);
 
         try
         {
@@ -167,7 +168,9 @@ public sealed partial class CatalogSession
             var oldSource = slot.Source;
             var oldPath = slot.SourcePath;
             var bak = legacy ? oldPath + ".bak" : null;
-            var aside = target + ".old";
+            // A catalog loaded through a symbolic link keeps that path; the file it links to is what gets replaced.
+            var onDisk = CatalogFile.SavePath(target);
+            var aside = onDisk + ".old";
             var renamedToBak = false;
             var movedAside = false;
 
@@ -182,13 +185,13 @@ public sealed partial class CatalogSession
                     renamedToBak = true;
                 }
 
-                if (File.Exists(target))
+                if (File.Exists(onDisk))
                 {
-                    File.Move(target, aside, overwrite: true);
+                    File.Move(onDisk, aside, overwrite: true);
                     movedAside = true;
                 }
 
-                File.Move(tmp, target);
+                File.Move(tmp, onDisk);
                 var fresh = _openReader(target);
                 ReplaceSource(slot, catalogId, fresh, target);
             }
@@ -197,8 +200,8 @@ public sealed partial class CatalogSession
                 // Put the old files back, then the old catalog in service.
                 if (movedAside)
                 {
-                    TryDelete(target); // the new (possibly bad) file
-                    TryMove(aside, target);
+                    TryDelete(onDisk); // the new (possibly bad) file
+                    TryMove(aside, onDisk);
                 }
 
                 if (renamedToBak && !File.Exists(oldPath)) TryMove(bak, oldPath);

@@ -71,6 +71,8 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
         try
         {
             _openedLength = stream.Length;
+            if (_openedLength < ColumnarFormat.HeaderSize)
+                throw new InvalidDataException($"not a CDEX catalog, it is shorter than the header: {path}");
             _openedLastWriteUtc = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
             _mmf = MemoryMappedFile.CreateFromFile(stream, mapName: null, capacity: 0, MemoryMappedFileAccess.Read,
                 HandleInheritability.None, leaveOpen: false);
@@ -111,23 +113,64 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
             _len[c] = BitConverter.ToInt64(header.Slice(p, 8)); p += 8;
         }
 
+        var damage = ColumnDamage();
+        if (damage != null)
+        {
+            Dispose();
+            throw new InvalidDataException($"damaged CDEX catalog, {damage}: {path}");
+        }
+
         // Parse the metadata blob (small, read once).
-        var meta = Bytes(ColumnarFormat.Col.Meta);
-        var mp = 0;
-        RootPath = ReadLenString(meta, ref mp);
-        VolumeName = ReadLenString(meta, ref mp);
-        DefaultFileName = ReadLenString(meta, ref mp);
-        ActualFileName = ReadLenString(meta, ref mp);
-        DriveLetterHint = ReadLenString(meta, ref mp);
-        Description = ReadLenString(meta, ref mp);
-        AvailSpace = ReadI64(meta, ref mp);
-        TotalSpace = ReadI64(meta, ref mp);
-        ScanStartUtcTicks = ReadI64(meta, ref mp);
-        ScanEndUtcTicks = ReadI64(meta, ref mp);
-        RootSize = ReadI64(meta, ref mp);
-        RootFileEntryCount = (uint)ReadI32(meta, ref mp);
-        RootDirEntryCount = (uint)ReadI32(meta, ref mp);
+        try
+        {
+            var meta = Bytes(ColumnarFormat.Col.Meta);
+            var mp = 0;
+            RootPath = ReadLenString(meta, ref mp);
+            VolumeName = ReadLenString(meta, ref mp);
+            DefaultFileName = ReadLenString(meta, ref mp);
+            ActualFileName = ReadLenString(meta, ref mp);
+            DriveLetterHint = ReadLenString(meta, ref mp);
+            Description = ReadLenString(meta, ref mp);
+            AvailSpace = ReadI64(meta, ref mp);
+            TotalSpace = ReadI64(meta, ref mp);
+            ScanStartUtcTicks = ReadI64(meta, ref mp);
+            ScanEndUtcTicks = ReadI64(meta, ref mp);
+            RootSize = ReadI64(meta, ref mp);
+            RootFileEntryCount = (uint)ReadI32(meta, ref mp);
+            RootDirEntryCount = (uint)ReadI32(meta, ref mp);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            Dispose();
+            throw new InvalidDataException($"damaged CDEX catalog, the Meta column is too short for its contents: {path}");
+        }
     }
+
+    // Columns are read straight from the mapping, so a column past the end of a truncated file would read unmapped memory.
+    private string ColumnDamage()
+    {
+        if (Count < 0) return $"entry count {Count}";
+        for (var c = 0; c < ColumnarFormat.ColumnCount; c++)
+        {
+            var col = (ColumnarFormat.Col)c;
+            if (_off[c] < ColumnarFormat.HeaderSize || _len[c] < 0 || _off[c] > _openedLength - _len[c])
+                return $"the {col} column lies outside the file";
+            if (_len[c] > int.MaxValue) return $"the {col} column is larger than the 2 GB this reader can read";
+            if (_len[c] < MinimumLength(col)) return $"the {col} column is too short for {Count} entries";
+        }
+
+        return null;
+    }
+
+    private long MinimumLength(ColumnarFormat.Col col) => col switch
+    {
+        ColumnarFormat.Col.ModifiedTicks or ColumnarFormat.Col.Size => (long)Count * sizeof(long),
+        ColumnarFormat.Col.BitFields => Count,
+        ColumnarFormat.Col.Parent or ColumnarFormat.Col.FirstChild or ColumnarFormat.Col.NextSibling => (long)Count * sizeof(int),
+        ColumnarFormat.Col.NameOffsets => ((long)Count + 1) * sizeof(long),
+        ColumnarFormat.Col.Hash => HasHashes ? (long)Count * 16 : 0,
+        _ => 0
+    };
 
     private ReadOnlySpan<byte> Bytes(ColumnarFormat.Col col)
         => new(_base + _off[(int)col], (int)_len[(int)col]);
