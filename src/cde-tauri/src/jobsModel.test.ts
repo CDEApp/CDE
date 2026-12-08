@@ -196,15 +196,15 @@ describe("hash jobs", () => {
 
   it("explains why a catalog cannot be hashed", () => {
     const m = applyJob(emptyJobs, hashJob(9));
-    expect(hashDisabledReason(m, { catalogId: 1, sourcePath: "a.cdex" })).toMatch(/already queued or running/);
-    expect(hashDisabledReason(emptyJobs, { catalogId: 1, sourcePath: "a.cde" })).toMatch(/legacy/i);
-    expect(hashDisabledReason(emptyJobs, { catalogId: 1, sourcePath: "a.cdex" })).toBeNull();
+    expect(hashDisabledReason(m, { catalogId: 1 })).toMatch(/already queued or running/);
+    expect(hashDisabledReason(emptyJobs, { catalogId: 1 })).toBeNull();
   });
 
   it("disables the menu bar item when no catalog is loaded or none can be hashed", () => {
     expect(hashAllDisabledReason(emptyJobs, [])).toBe("No catalogs are loaded");
-    expect(hashAllDisabledReason(emptyJobs, [{ catalogId: 1, sourcePath: "a.cde" }])).toMatch(/can be hashed/);
-    expect(hashAllDisabledReason(emptyJobs, [{ catalogId: 1, sourcePath: "a.cde" }, { catalogId: 2, sourcePath: "b.cdex" }])).toBeNull();
+    const held = applyJob(emptyJobs, hashJob(9));
+    expect(hashAllDisabledReason(held, [{ catalogId: 1 }, { catalogId: 2 }])).toMatch(/can be hashed/);
+    expect(hashAllDisabledReason(held, [{ catalogId: 1 }, { catalogId: 3 }])).toBeNull();
   });
 
   it("describes a running and a finished hash job, never as entries", () => {

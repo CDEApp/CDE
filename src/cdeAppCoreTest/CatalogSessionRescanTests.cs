@@ -488,40 +488,6 @@ public class CatalogSessionRescanTests
     }
 
     [Test]
-    public async Task Legacy_cde_catalog_is_saved_as_cdex_and_the_old_file_becomes_bak()
-    {
-        var data = MakeData("d1", "a.txt");
-        var cde = Path.Combine(_cat, "legacy.cde");
-        File.WriteAllBytes(cde, [1, 2, 3]);
-        var tree = new RootEntry();
-        tree.PopulateRoot(data);
-        tree.SortAllChildrenByPath();
-        tree.SetSummaryFields();
-        tree.Description = "legacy desc";
-        tree.ActualFileName = cde;
-        var loader = Substitute.For<ILoadCatalogService>();
-        loader.GetColumnarFiles(Arg.Any<string>()).Returns(new List<string>());
-        loader.LoadRootEntriesAsync(Arg.Any<string>(), Arg.Any<Action<int, int, string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new List<RootEntry> { tree }));
-        _session = new CatalogSession(loader, Substitute.For<ILogger>());
-        await _session.LoadAsync("config");
-        File.WriteAllText(Path.Combine(data, "b.txt"), "new");
-        Assert.That(_session.GetCatalogs()[0].SourcePath, Is.EqualTo(Path.GetFullPath(cde)).IgnoreCase);
-
-        var result = await _session.RescanAsync(0);
-
-        var cdex = Path.ChangeExtension(cde, ".cdex");
-        Assert.That(File.Exists(cdex), Is.True);
-        Assert.That(File.Exists(cde), Is.False);
-        Assert.That(File.Exists(cde + ".bak"), Is.True);
-        Assert.That(Directory.GetFiles(_cat).Select(Path.GetFileName), Is.EquivalentTo(new[] { "legacy.cdex", "legacy.cde.bak" }));
-        Assert.That(result.SavedPath, Is.EqualTo(cdex).IgnoreCase);
-        Assert.That(_session.GetCatalogs()[0].SourcePath, Is.EqualTo(cdex).IgnoreCase);
-        Assert.That(_session.GetCatalogs()[0].Description, Is.EqualTo("legacy desc"));
-        Assert.That(RootNames(_session, 0), Is.EqualTo(new[] { "a.txt", "b.txt" }));
-    }
-
-    [Test]
     public async Task Rescan_keeps_follow_junctions_true_from_the_stored_catalog()
     {
         var data = MakeData("d1", "a.txt");
@@ -623,9 +589,6 @@ public class CatalogSessionRescanTests
         public bool Block;
         public string Cdex;
 
-        public Task<List<RootEntry>> LoadRootEntriesAsync(string configPath, Action<int, int, string> progressCallback,
-            CancellationToken cancellationToken = default) => Task.FromResult(new List<RootEntry>());
-
         public IList<string> GetColumnarFiles(string configPath)
         {
             if (Block)
@@ -663,24 +626,6 @@ public class CatalogSessionRescanTests
 
         await load;
         Assert.That(_session.PreflightRescan(0), Is.EqualTo(RescanPreflight.Ready));
-    }
-
-    [Test]
-    public async Task A_catalog_without_a_source_file_is_refused_up_front()
-    {
-        var tree = new RootEntry();
-        tree.PopulateRoot(MakeData("d1", "a.txt"));
-        tree.SetSummaryFields();
-        tree.ActualFileName = null;
-        var loader = Substitute.For<ILoadCatalogService>();
-        loader.GetColumnarFiles(Arg.Any<string>()).Returns(new List<string>());
-        loader.LoadRootEntriesAsync(Arg.Any<string>(), Arg.Any<Action<int, int, string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new List<RootEntry> { tree }));
-        _session = new CatalogSession(loader, Substitute.For<ILogger>());
-        await _session.LoadAsync("c");
-
-        Assert.That(_session.PreflightRescan(0), Is.EqualTo(RescanPreflight.NoSourceFile));
-        await Assert.ThatAsync(() => _session.RescanAsync(0), Throws.TypeOf<NoSourceFileException>());
     }
 
     private sealed class SyncProgress(Action<RescanProgress> onReport) : IProgress<RescanProgress>

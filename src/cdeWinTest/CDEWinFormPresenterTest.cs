@@ -39,14 +39,7 @@ public class CDEWinFormPresenterTest
         [Test]
         public void Always_Catalog_SortList()
         {
-            var loadCatalogService = Substitute.For<ILoadCatalogService>();
-            loadCatalogService.LoadRootEntriesAsync(
-                    Arg.Any<string>(),
-                    Arg.Any<Action<int, int, string>>(),
-                    Arg.Any<CancellationToken>())
-                .Returns(Task.FromResult(new List<RootEntry>()));
-
-            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, loadCatalogService);
+            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, Substitute.For<ILoadCatalogService>());
             presenter.InitializeAsync().GetAwaiter().GetResult();
 
             // SetList is called with empty list after InitializeAsync
@@ -68,14 +61,7 @@ public class CDEWinFormPresenterTest
         {
             _mockCatalogListViewHelper.SetList(Arg.Any<List<ICommonEntry>>()).Returns(3);
 
-            var loadCatalogService = Substitute.For<ILoadCatalogService>();
-            loadCatalogService.LoadRootEntriesAsync(
-                    Arg.Any<string>(),
-                    Arg.Any<Action<int, int, string>>(),
-                    Arg.Any<CancellationToken>())
-                .Returns(Task.FromResult(new List<RootEntry>()));
-
-            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, loadCatalogService);
+            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, Substitute.For<ILoadCatalogService>());
             presenter.InitializeAsync().GetAwaiter().GetResult();
 
             _mockForm.Received().SetCatalogsLoadedStatus(3);
@@ -99,25 +85,48 @@ public class CDEWinFormPresenterTest
         [Test]
         public void With_RootEntry_List_SetsTotalFileEntries()
         {
-            var loadCatalogsService = Substitute.For<ILoadCatalogService>();
-            loadCatalogsService
-                .LoadRootEntriesAsync(
-                    Arg.Any<string>(),
-                    Arg.Any<Action<int, int, string>>(),
-                    Arg.Any<CancellationToken>())
-                .Returns(Task.FromResult(_rootList));
-
-            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, loadCatalogsService);
+            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, LoaderFor(_rootList));
             presenter.InitializeAsync().GetAwaiter().GetResult();
 
             _mockForm.Received().SetTotalFileEntriesLoadedStatus(1);
+            presenter.MyFormClosing();
+        }
+
+        [Test]
+        public void Legacy_Cde_Files_Are_Not_Loaded_And_The_User_Is_Told_How_To_Convert_Them()
+        {
+            var dir = System.IO.Directory.CreateTempSubdirectory("cdewintest-legacy-").FullName;
+            try
+            {
+                var cde = System.IO.Path.Combine(dir, "old.cde");
+                System.IO.File.WriteAllBytes(cde, [0xC1, 0xFF, 0x00]);
+                var loader = Substitute.For<ILoadCatalogService>();
+                loader.GetLegacyFiles(Arg.Any<string>()).Returns(new List<string> { cde });
+
+                var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, loader);
+                presenter.InitializeAsync().GetAwaiter().GetResult();
+
+                _mockForm.Received().SetTotalFileEntriesLoadedStatus(0);
+                _mockForm.Received(1).MessageBox(Arg.Is<string>(m =>
+                    m.Contains($"cde-migrate \"{dir}\"") && m.Contains(LegacyCatalogNotice.DocsUrl)));
+                Assert.That(System.IO.File.ReadAllBytes(cde), Is.EqualTo(new byte[] { 0xC1, 0xFF, 0x00 }));
+            }
+            finally { System.IO.Directory.Delete(dir, recursive: true); }
+        }
+
+        [Test]
+        public void No_Notice_Is_Shown_When_There_Are_No_Legacy_Files()
+        {
+            var presenter = new CDEWinFormPresenter(_mockForm, _stubConfig, Substitute.For<ILoadCatalogService>());
+            presenter.InitializeAsync().GetAwaiter().GetResult();
+
+            _mockForm.DidNotReceive().MessageBox(Arg.Any<string>());
         }
 
         [Test]
         public void With_Columnar_Cdex_Present_LoadsViaMmap_AndSkipsCdeLoad()
         {
-            // Migrate the test root to a real .cdex, then prove the presenter memory-maps it (and does
-            // NOT fall back to loading .cde trees) when GetColumnarFiles reports one.
+            // Write the test root to a real .cdex, then prove the presenter memory-maps it when GetColumnarFiles reports one.
             var store = cdeLib.Entities.Soa.EntryStore.Build(_rootEntry);
             var cdex = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cdewintest-{Guid.NewGuid():N}.cdex");
             cdeLib.Entities.Columnar.ColumnarFormat.Write(store, cdex);
@@ -130,8 +139,6 @@ public class CDEWinFormPresenterTest
                 presenter.InitializeAsync().GetAwaiter().GetResult();
 
                 _mockForm.Received().SetTotalFileEntriesLoadedStatus(1);
-                loadCatalogsService.DidNotReceive().LoadRootEntriesAsync(
-                    Arg.Any<string>(), Arg.Any<Action<int, int, string>>(), Arg.Any<CancellationToken>());
 
                 // The catalog is held memory-mapped: the file is locked until the presenter closes,
                 // which disposes the mmap source. This both proves mmap and exercises the cleanup path.
@@ -372,13 +379,7 @@ public class CDEWinFormPresenterTest
             _stubConfig.DefaultCatalogColumnCount.Returns(13); // enough spaces for catalog list view items.
             _stubConfig.DateFormatYMDHMS.Returns("{0:yyyy/MM/dd HH:mm:ss}");
             InitRootWithFile();
-            var loadCatalogsService = Substitute.For<ILoadCatalogService>();
-            loadCatalogsService.LoadRootEntriesAsync(
-                    Arg.Any<string>(),
-                    Arg.Any<Action<int, int, string>>(),
-                    Arg.Any<CancellationToken>())
-                .Returns(Task.FromResult(_rootList));
-            _sutPresenter = new CDEWinFormPresenter(_mockForm, _stubConfig, loadCatalogsService);
+            _sutPresenter = new CDEWinFormPresenter(_mockForm, _stubConfig, LoaderFor(_rootList));
             _sutPresenter.InitializeAsync().GetAwaiter().GetResult();
         }
 

@@ -13,8 +13,7 @@ namespace cdeApi;
 /// Catalog jobs (rescan, create, hash) owned by the sidecar's <see cref="JobRegistry"/>. <c>POST /jobs</c> answers 202
 /// with the queued job, or refuses with a JSON <see cref="JobError"/>: 404 <c>unknown-catalog</c>; 409
 /// <c>already-running</c>, <c>busy</c>, <c>catalog-unavailable</c>, <c>file-exists</c>; 422 <c>root-not-accessible</c>,
-/// <c>no-source-file</c>, <c>invalid-file-name</c>, <c>no-catalog-dir</c>, <c>folder-not-writable</c>,
-/// <c>legacy-catalog</c>; 400 <c>invalid-request</c>, <c>invalid-filter</c>. Progress and outcomes arrive on
+/// <c>no-source-file</c>, <c>invalid-file-name</c>, <c>no-catalog-dir</c>, <c>folder-not-writable</c>; 400 <c>invalid-request</c>, <c>invalid-filter</c>. Progress and outcomes arrive on
 /// <c>GET /jobs/events</c>.
 /// </summary>
 public static class JobsEndpoints

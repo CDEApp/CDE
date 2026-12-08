@@ -154,7 +154,7 @@ describe("HashCatalogsDialog", () => {
     expect(t.onStart).toHaveBeenCalledWith({ catalogIds: [1], hash: null });
   });
 
-  it("disables a legacy catalog and one a job holds, with the reason, and never submits them", async () => {
+  it("disables a catalog a job holds, with the reason, and never submits it", async () => {
     const held = applyJob(emptyJobs, {
       id: 1,
       kind: "hash",
@@ -173,14 +173,12 @@ describe("HashCatalogsDialog", () => {
       error: null,
     });
     const t = setup({
-      catalogs: [catalog(1), catalog(2), catalog(3, "C:\\cats\\old.cde")],
-      initial: [1, 2, 3],
+      catalogs: [catalog(1), catalog(2)],
+      initial: [1, 2],
       jobs: held,
     });
     expect((screen.getByLabelText("R2:\\") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("R3:\\") as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText(/already queued or running/)).toBeTruthy();
-    expect(screen.getByText(/Legacy .cde catalogs/)).toBeTruthy();
     await settle();
     expect(t.preflightHash.mock.calls[0][0].catalogIds).toEqual([1]);
   });

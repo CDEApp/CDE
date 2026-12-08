@@ -260,8 +260,7 @@ catalogs, and the resulting `.cdex` files are byte-identical to the CLI's. `hash
 repeated-size file. `JobDto` then carries `catalogIds`, `phase` (`hashing` for the first pass, `hashing-full`, `saving`,
 `swapping`) and `hash` (`filesDone`, `filesTotal`, `bytesDone`, `bytesTotal` of the current pass; they restart at the full
 pass, and bytes are counted as each file ends). A finished job has `result.hash` (`filesHashed`, `filesFailed`). Refusals
-add `invalid-filter` (400, the search bar's parser message), `legacy-catalog` (422, a `.cde` cannot carry XxHash128 hashes)
-and `hash-failed` to the scan job codes. `POST /catalogs/hash/preflight` takes the same `catalogIds` + `hash` and answers
+add `invalid-filter` (400, the search bar's parser message) and `hash-failed` to the scan job codes. `POST /catalogs/hash/preflight` takes the same `catalogIds` + `hash` and answers
 `{files, bytes, alreadyHashed}` from `ColumnarCatalogHashing.Preview`, read from the loaded catalogs under read leases.
 `CatalogSession.HashAsync` holds the rescan gate of every catalog in the set for the whole run, hashes through its own
 mappings via `ColumnarCatalogHashing.HashAndSave`, and passes a `replace` callback so each staged `<file>.tmp` goes in

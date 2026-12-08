@@ -10,7 +10,7 @@ namespace cdeApi;
 /// what a hash job with the same catalogs and options would read, before it is queued. A refusal is a JSON
 /// <see cref="JobError"/> with the status <c>POST /jobs</c> gives its code: 400 <c>invalid-request</c> or
 /// <c>invalid-filter</c> (the message is the one the search bar shows), 404 <c>unknown-catalog</c>, 409 <c>busy</c> or
-/// <c>catalog-unavailable</c>, 422 <c>legacy-catalog</c>. The hash itself is a job (<c>POST /jobs</c>).
+/// <c>catalog-unavailable</c>. The hash itself is a job (<c>POST /jobs</c>).
 /// </summary>
 public static class HashEndpoint
 {

@@ -19,8 +19,8 @@ public sealed partial class CatalogSession
         CatalogSlot slot;
         lock (_gate)
         {
-            if (_loading || _migrating)
-                throw new InvalidOperationException("Cannot edit a description while catalogs are being loaded or migrated.");
+            if (_loading)
+                throw new InvalidOperationException("Cannot edit a description while catalogs are being loaded.");
             if (catalogId < 0 || catalogId >= _slots.Count) throw new ArgumentOutOfRangeException(nameof(catalogId));
             slot = _slots[catalogId];
             // The same one-job-per-catalog gate a rescan uses: both end in a file swap.
@@ -49,15 +49,13 @@ public sealed partial class CatalogSession
             if (!slot.TryEnterRead(out var lease)) throw new InvalidOperationException($"Catalog {catalogId} is unavailable; reload.");
             using (lease)
             {
-                if (lease.Source is not ColumnarCatalogReader)
-                    throw new NotSupportedException("A legacy .cde catalog can't be edited here; migrate it to .cdex first.");
                 using var onDisk = OpenOnDisk(target);
                 if (string.Equals(onDisk.Description ?? "", description, StringComparison.Ordinal)) return;
                 ColumnarFormat.WriteWithDescription(onDisk, description, tmp);
             }
 
             ct.ThrowIfCancellationRequested();
-            Swap(slot, catalogId, tmp, target, legacy: false, ct);
+            Swap(slot, catalogId, tmp, target, ct);
         }
         finally
         {

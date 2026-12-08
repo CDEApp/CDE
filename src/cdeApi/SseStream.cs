@@ -30,8 +30,6 @@ public static class SseQueue
             case SearchResultRow r: w.Write("result"u8, r, AppCoreJsonContext.Default.SearchResultRow); break;
             case SearchProgress p: w.Write("progress"u8, p, AppCoreJsonContext.Default.SearchProgress); break;
             case CatalogLoadProgress l: w.Write("progress"u8, l, AppCoreJsonContext.Default.CatalogLoadProgress); break;
-            case MigrateProgress mp: w.Write("progress"u8, mp, AppCoreJsonContext.Default.MigrateProgress); break;
-            case MigrateError me: w.Write("error"u8, me, AppCoreJsonContext.Default.MigrateError); break;
             default: throw new InvalidOperationException($"No SSE mapping for queued item {item?.GetType()}");
         }
     }
@@ -43,13 +41,12 @@ public static class SseQueue
 /// <see cref="TakePending"/> so the final progress (e.g. 100%) still reaches the client before <c>done</c>.
 /// </summary>
 public sealed class SseProgress(ChannelWriter<object> writer)
-    : IProgress<SearchProgress>, IProgress<CatalogLoadProgress>, IProgress<MigrateProgress>
+    : IProgress<SearchProgress>, IProgress<CatalogLoadProgress>
 {
     private object _pending;
 
     public void Report(SearchProgress value) => Offer(value);
     public void Report(CatalogLoadProgress value) => Offer(value);
-    public void Report(MigrateProgress value) => Offer(value);
 
     private void Offer(object value)
     {

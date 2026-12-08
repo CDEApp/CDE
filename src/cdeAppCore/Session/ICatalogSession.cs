@@ -19,8 +19,9 @@ public interface ICatalogSession : IDisposable
 {
     /// <summary>
     /// (Re)load catalogs from the current directory and <paramref name="configPath"/> (one level
-    /// down). Releases any previously held mappings first so reloads do not leak. Prefers zero-copy
-    /// <c>.cdex</c> sources; falls back to loading <c>.cde</c> trees into in-memory stores.
+    /// down). Releases any previously held mappings first so reloads do not leak. Maps each <c>.cdex</c>
+    /// zero-copy, so the load is quick and <paramref name="progress"/> reports nothing. A legacy <c>.cde</c> is never
+    /// opened; see <see cref="LegacyCatalogs"/>.
     /// </summary>
     Task LoadAsync(string configPath, IProgress<CatalogLoadProgress> progress = null,
         CancellationToken cancellationToken = default);
@@ -79,23 +80,14 @@ public interface ICatalogSession : IDisposable
     /// </summary>
     string CatalogDir { get; }
 
-    /// <summary>Whether any background catalog job (a rescan, a create or a migration) is running; a reload is refused meanwhile.</summary>
+    /// <summary>Whether any background catalog job (a rescan, a create or a hash) is running; a reload is refused meanwhile.</summary>
     bool AnyCatalogJobRunning { get; }
 
     /// <summary>
-    /// The legacy <c>.cde</c> catalogs the last load found and did not load (no <c>.cdex</c> beside them). Empty when
-    /// the session loads legacy catalogs itself (<see cref="CatalogSession.LoadLegacyCatalogs"/>).
+    /// The full paths of the legacy <c>.cde</c> files the last load found, found by name only and never opened. A file
+    /// with a <c>.cdex</c> of the same base name beside it is left out. Only <c>cde-migrate</c> reads a <c>.cde</c>.
     /// </summary>
-    IReadOnlyList<LegacyCatalogDto> LegacyCatalogs { get; }
-
-    /// <summary>
-    /// Convert the writable <see cref="LegacyCatalogs"/> to <c>.cdex</c>, one at a time, renaming each source to
-    /// <c>.cde.migrated</c> (see <c>CatalogMigrator</c>). A failed catalog is reported and stays listed; converted ones
-    /// leave the list. Loads nothing: reload to see the new catalogs. Throws <see cref="CatalogJobBusyException"/>
-    /// while a load or another catalog job runs; on cancel, the catalogs already converted stay converted.
-    /// </summary>
-    Task<MigrateResult> MigrateLegacyCatalogsAsync(IProgress<MigrateProgress> progress = null,
-        CancellationToken cancellationToken = default);
+    IReadOnlyList<string> LegacyCatalogs { get; }
 
     /// <summary>Everything the New Catalog dialog needs before Create: default name, folder, collisions. Never throws.</summary>
     CreatePreflightResult PreflightCreate(CreatePreflightRequest request);
@@ -133,7 +125,7 @@ public interface ICatalogSession : IDisposable
     /// Throws <see cref="ArgumentOutOfRangeException"/> for an unknown catalog, <see cref="ArgumentException"/>
     /// for a description over <see cref="MaxDescriptionLength"/>, <see cref="RescanAlreadyRunningException"/>
     /// while a rescan or another edit of this catalog runs, <see cref="NoSourceFileException"/> when the catalog
-    /// has no file, and <see cref="NotSupportedException"/> for a legacy <c>.cde</c> (migrate it first).
+    /// has no file.
     /// </summary>
     Task SetDescriptionAsync(int catalogId, string description, CancellationToken cancellationToken = default);
 
@@ -141,14 +133,14 @@ public interface ICatalogSession : IDisposable
     /// Cheap checks before a hash run of <paramref name="catalogIds"/>: null when it can start, otherwise why not, as
     /// one of <see cref="JobErrorCodes"/>: <c>invalid-request</c> (no catalog), <c>invalid-filter</c> (the message is
     /// the one the search bar shows), <c>busy</c>, <c>unknown-catalog</c>, <c>already-running</c>,
-    /// <c>catalog-unavailable</c>, <c>legacy-catalog</c>, <c>no-source-file</c> or <c>root-not-accessible</c>.
+    /// <c>catalog-unavailable</c>, <c>no-source-file</c> or <c>root-not-accessible</c>.
     /// </summary>
     JobError PreflightHash(IReadOnlyList<int> catalogIds, HashOptions options);
 
     /// <summary>
     /// What <see cref="HashAsync"/> with the same arguments would read, counted from the loaded catalogs under read
     /// leases without reading any file. Throws <see cref="HashRefusedException"/> for <c>invalid-request</c>,
-    /// <c>invalid-filter</c>, <c>busy</c>, <c>unknown-catalog</c>, <c>catalog-unavailable</c> or <c>legacy-catalog</c>.
+    /// <c>invalid-filter</c>, <c>busy</c>, <c>unknown-catalog</c> or <c>catalog-unavailable</c>.
     /// It does not need the catalogs' drives, and it works while another job runs on them.
     /// </summary>
     HashPreflightResult PreviewHash(IReadOnlyList<int> catalogIds, HashOptions options,

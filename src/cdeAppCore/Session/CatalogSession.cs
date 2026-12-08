@@ -15,8 +15,7 @@ namespace cdeAppCore.Session;
 
 /// <summary>
 /// Default <see cref="ICatalogSession"/>. Holds one <see cref="CatalogSlot"/> per loaded catalog — a
-/// zero-copy <see cref="ColumnarCatalogReader"/> over a memory-mapped <c>.cdex</c> when present,
-/// otherwise an in-memory <see cref="EntryStore"/> built from a loaded <c>.cde</c> tree. Catalog id is
+/// zero-copy <see cref="ColumnarCatalogReader"/> over a memory-mapped <c>.cdex</c>. Catalog id is
 /// the index into that list; an entry is addressed by (catalog id, entry index). Each slot has a
 /// reader/writer lock so a rescan can swap one catalog's source without disturbing the others.
 /// </summary>
@@ -73,6 +72,14 @@ public sealed partial class CatalogSession : ICatalogSession
 
     public CatalogReadLease AcquireRead(int catalogId) => _slots[catalogId].EnterRead();
 
+    // The unconverted .cde files the last load found, by full path. Replaced wholesale (never mutated). Guarded by _gate.
+    private IReadOnlyList<string> _legacyCatalogs = [];
+
+    public IReadOnlyList<string> LegacyCatalogs
+    {
+        get { lock (_gate) return _legacyCatalogs; }
+    }
+
     public async Task LoadAsync(string configPath, IProgress<CatalogLoadProgress> progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -83,14 +90,12 @@ public sealed partial class CatalogSession : ICatalogSession
                 throw new InvalidOperationException("Cannot reload while a catalog is being rescanned.");
             if (_creating > 0)
                 throw new InvalidOperationException("Cannot reload while a catalog is being created.");
-            if (_migrating)
-                throw new InvalidOperationException("Cannot reload while catalogs are being migrated.");
             _loading = true;
         }
 
         try
         {
-            await LoadCoreAsync(configPath, progress, cancellationToken);
+            await Task.Run(() => LoadCore(configPath), cancellationToken).ConfigureAwait(false);
             // Only a folder that actually loaded becomes the working folder; a failed load keeps the previous one.
             lock (_gate) RememberCatalogDir(configPath);
         }
@@ -100,8 +105,7 @@ public sealed partial class CatalogSession : ICatalogSession
         }
     }
 
-    private async Task LoadCoreAsync(string configPath, IProgress<CatalogLoadProgress> progress,
-        CancellationToken cancellationToken)
+    private void LoadCore(string configPath)
     {
         DisposeSlots();
 
@@ -111,30 +115,22 @@ public sealed partial class CatalogSession : ICatalogSession
             ?.Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        // Without legacy loading, .cde files are listed instead (those with no .cdex beside them), so a frontend can
-        // offer to migrate them.
-        List<LegacyCatalogDto> legacy = LoadLegacyCatalogs ? [] : FindLegacyCatalogs(configPath);
-        if (cdex is { Count: > 0 })
-        {
-            _slots = ReadColumnar(cdex);
-        }
-        else if (LoadLegacyCatalogs)
-        {
-            var trees = await _loadCatalogService.LoadRootEntriesAsync(
-                configPath,
-                (current, total, message) => progress?.Report(new CatalogLoadProgress(current, total, message)),
-                cancellationToken);
-            _slots = BuildStores(trees);
-        }
-        else
-        {
-            _slots = [];
-        }
+        _slots = cdex is { Count: > 0 } ? ReadColumnar(cdex) : [];
 
+        // .cde files are only listed by name, never opened: a frontend tells the user to run cde-migrate on them.
+        var legacy = FindLegacyCatalogs(configPath);
         lock (_gate) _legacyCatalogs = legacy;
 
         _roots = _slots.Select(ICommonEntry (s) => new EntryRef(s.Source, 0)).ToList();
     }
+
+    // The .cde files a load of configPath can see that have no .cdex of the same base name beside them (a converted
+    // catalog whose source could not be renamed is not reported again). Looks at file names only.
+    private List<string> FindLegacyCatalogs(string configPath) =>
+        (_loadCatalogService.GetLegacyFiles(configPath) ?? [])
+            .Where(f => !File.Exists(Path.ChangeExtension(f, ".cdex")))
+            .Select(Path.GetFullPath)
+            .ToList();
 
     // Open each .cdex as a zero-copy mmap reader. Unreadable files are skipped (logged).
     private List<CatalogSlot> ReadColumnar(List<string> cdexFiles)
@@ -150,20 +146,6 @@ public sealed partial class CatalogSession : ICatalogSession
             {
                 _logger?.Warning(ex, "Skipping unreadable .cdex {File}", file);
             }
-        }
-
-        return slots;
-    }
-
-    private static List<CatalogSlot> BuildStores(List<RootEntry> trees)
-    {
-        var slots = new List<CatalogSlot>(trees?.Count ?? 0);
-        if (trees == null) return slots;
-        for (var i = 0; i < trees.Count; i++)
-        {
-            var path = string.IsNullOrEmpty(trees[i].ActualFileName) ? null : Path.GetFullPath(trees[i].ActualFileName);
-            slots.Add(new CatalogSlot(EntryStore.Build(trees[i]), path));
-            trees[i] = null; // release the tree so it can be collected
         }
 
         return slots;

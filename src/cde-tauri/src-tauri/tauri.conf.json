@@ -25,7 +25,7 @@
   },
   "plugins": {
     "shell": {
-      "open": "^https://github\\.com/CDEApp/CDE/?$"
+      "open": "^https://github\\.com/CDEApp/CDE/?(#cde-migrate)?$"
     }
   },
   "bundle": {

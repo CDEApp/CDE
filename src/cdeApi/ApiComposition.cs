@@ -44,13 +44,11 @@ public static class ApiComposition
 
         // Only the requested folder: the sidecar's current directory is wherever cde-tauri was launched.
         services.AddSingleton<ILoadCatalogService>(_ => new LoadCatalogService(logger, includeCurrentDirectory: false));
-        // Legacy .cde catalogs are listed, not loaded (slow and memory-heavy); the UI offers to migrate them.
         services.AddSingleton<ICatalogSession>(sp =>
             new CatalogSession(sp.GetRequiredService<ILoadCatalogService>(), logger,
                 // Read on every scan, not snapshotted: appsettings reloads at runtime and a rescan uses the current excludes.
                 scanConfig: () => sp.GetRequiredService<IConfiguration>().GetSection("AppConfig:Scan").Get<ScanSection>(),
-                hashingConfig: () => sp.GetRequiredService<IConfiguration>().GetSection("AppConfig:Hashing").Get<HashingSection>())
-            { LoadLegacyCatalogs = false });
+                hashingConfig: () => sp.GetRequiredService<IConfiguration>().GetSection("AppConfig:Hashing").Get<HashingSection>()));
         services.AddSingleton(sp => new JobRegistry(sp.GetRequiredService<ICatalogSession>(),
             sp.GetRequiredService<IConfiguration>().GetValue("AppConfig:Jobs:MaxConcurrent", 3), logger));
         services.AddSingleton<ISearchService>(sp =>
@@ -97,9 +95,6 @@ public static class ApiComposition
         app.MapPost("/catalogs/preflight", CreateCatalogEndpoint.PreflightAsync);
 
         app.MapPost("/catalogs/hash/preflight", HashEndpoint.Preflight);
-
-        // POST /catalogs/migrate — convert the listed legacy .cde catalogs to .cdex (SSE: progress..., done | error).
-        app.MapPost("/catalogs/migrate", MigrateEndpoint.HandleAsync);
 
         app.MapPost("/search", SearchEndpoint.HandleAsync);
 

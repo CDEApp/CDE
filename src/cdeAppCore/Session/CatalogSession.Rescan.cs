@@ -22,8 +22,8 @@ public sealed partial class CatalogSession
     {
         lock (_gate)
         {
-            // Loading: the slot list is being rebuilt, so ids mean nothing yet. Migrating: catalog jobs are exclusive.
-            if (_loading || _migrating) return RescanPreflight.Busy;
+            // Loading: the slot list is being rebuilt, so ids mean nothing yet.
+            if (_loading) return RescanPreflight.Busy;
         }
 
         if (catalogId < 0 || catalogId >= _slots.Count) return RescanPreflight.UnknownCatalog;
@@ -42,8 +42,8 @@ public sealed partial class CatalogSession
         CatalogSlot slot;
         lock (_gate)
         {
-            if (_loading || _migrating)
-                throw new InvalidOperationException("Cannot rescan while catalogs are being loaded or migrated.");
+            if (_loading)
+                throw new InvalidOperationException("Cannot rescan while catalogs are being loaded.");
             if (catalogId < 0 || catalogId >= _slots.Count) throw new ArgumentOutOfRangeException(nameof(catalogId));
             slot = _slots[catalogId];
             if (!slot.TryBeginRescan()) throw new RescanAlreadyRunningException(catalogId);
@@ -74,20 +74,18 @@ public sealed partial class CatalogSession
 
         // One lease for everything we need to know about the current catalog.
         string rootPath, description;
-        bool legacy, followJunctions;
+        bool followJunctions;
         if (!slot.TryEnterRead(out var lease)) throw new InvalidOperationException($"Catalog {catalogId} is unavailable; reload.");
         using (lease)
         {
             rootPath = lease.Source.RootPath;
             description = lease.Source.Description;
-            legacy = lease.Source is not ColumnarCatalogReader; // legacy .cde: reads FollowJunctions as false
-            followJunctions = lease.Source.FollowJunctions;     // the scan option stored with the catalog (#66)
+            followJunctions = lease.Source.FollowJunctions; // the scan option stored with the catalog (#66)
         }
 
         if (!IsRootAccessible(rootPath)) throw new RootNotAccessibleException(rootPath);
 
-        // Legacy .cde: the new catalog is a .cdex beside it (the old file becomes .cde.bak at swap).
-        var target = legacy ? Path.ChangeExtension(slot.SourcePath, ".cdex") : slot.SourcePath;
+        var target = slot.SourcePath;
         var tmp = CatalogFile.StagingPath(target);
 
         try
@@ -105,7 +103,7 @@ public sealed partial class CatalogSession
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(rootPath)) throw new RootNotAccessibleException(rootPath); // vanished mid-scan
 
-            if (!legacy) CarryHashesForwardFromDisk(target, tree, _logger);
+            CarryHashesForwardFromDisk(target, tree, _logger);
             tree.SortAllChildrenByPath();
             tree.SetSummaryFields();
             tree.Description = description;
@@ -116,7 +114,7 @@ public sealed partial class CatalogSession
             ct.ThrowIfCancellationRequested();
 
             progress?.Report(new RescanProgress(catalogId, "swapping", 0, rootPath));
-            Swap(slot, catalogId, tmp, target, legacy, ct);
+            Swap(slot, catalogId, tmp, target, ct);
 
             return new RescanResult
             {
@@ -154,12 +152,11 @@ public sealed partial class CatalogSession
 
     /// <summary>
     /// Replace the slot's source with the file at <paramref name="tmp"/>. Takes the write lock (waits for
-    /// running searches/listings), then, in this order: release the old mapping, (legacy: rename old
-    /// <c>.cde</c> to <c>.cde.bak</c>), move any existing target aside to <c>.old</c>, rename the tmp over
-    /// the target, map the new file, and only then delete the aside copy. Any failure restores the
+    /// running searches/listings), then, in this order: release the old mapping, move any existing target
+    /// aside to <c>.old</c>, rename the tmp over the target, map the new file, and only then delete the aside copy. Any failure restores the
     /// previous files and re-opens the old catalog.
     /// </summary>
-    private void Swap(CatalogSlot slot, int catalogId, string tmp, string target, bool legacy, CancellationToken ct)
+    private void Swap(CatalogSlot slot, int catalogId, string tmp, string target, CancellationToken ct)
     {
         slot.EnterWrite(ct);
         try
@@ -167,24 +164,16 @@ public sealed partial class CatalogSession
             ct.ThrowIfCancellationRequested();
             var oldSource = slot.Source;
             var oldPath = slot.SourcePath;
-            var bak = legacy ? oldPath + ".bak" : null;
             // A catalog loaded through a symbolic link keeps that path; the file it links to is what gets replaced.
             var onDisk = CatalogFile.SavePath(target);
             var aside = onDisk + ".old";
-            var renamedToBak = false;
             var movedAside = false;
 
             // Windows cannot rename over a memory-mapped file: release this catalog's mapping first.
-            if (oldSource is ColumnarCatalogReader mapped) mapped.Dispose();
+            if (oldSource is IDisposable mapped) mapped.Dispose();
 
             try
             {
-                if (legacy && File.Exists(oldPath))
-                {
-                    File.Move(oldPath, bak, overwrite: true);
-                    renamedToBak = true;
-                }
-
                 if (File.Exists(onDisk))
                 {
                     File.Move(onDisk, aside, overwrite: true);
@@ -204,17 +193,14 @@ public sealed partial class CatalogSession
                     TryMove(aside, onDisk);
                 }
 
-                if (renamedToBak && !File.Exists(oldPath)) TryMove(bak, oldPath);
-                if (oldSource is ColumnarCatalogReader)
+
+                // If even re-opening fails the catalog is unavailable (reads throw for that catalog only,
+                // listings skip it) rather than pointing at a released mapping.
+                try { ReplaceSource(slot, catalogId, _openReader(oldPath), oldPath); }
+                catch (Exception ex)
                 {
-                    // If even re-opening fails the catalog is unavailable (reads throw for that catalog only,
-                    // listings skip it) rather than pointing at a released mapping.
-                    try { ReplaceSource(slot, catalogId, _openReader(oldPath), oldPath); }
-                    catch (Exception ex)
-                    {
-                        _logger?.Error(ex, "Could not re-open {File} after a failed swap", oldPath);
-                        slot.Replace(null, oldPath);
-                    }
+                    _logger?.Error(ex, "Could not re-open {File} after a failed swap", oldPath);
+                    slot.Replace(null, oldPath);
                 }
 
                 throw;

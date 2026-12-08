@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows.Forms;
 using NUnit.Framework;
 using cdeLib;
+using cdeAppCore;
 using cdeLib.Entities;
+using cdeLib.Entities.Columnar;
 using cdeLib.Infrastructure.Config;
 using cdeWin;
 using cdeWin.Cfg;
@@ -33,10 +36,13 @@ public class TestCDEWinPresenterBase
     // protected TreeNode _treeViewAfterSelectNode;
     private readonly IConfiguration _config = Substitute.For<IConfiguration>();
 
+    private string _catalogFolder;
+
     [SetUp]
     public virtual void RunBeforeEveryTest()
     {
         _rootList = [];
+        _catalogFolder = null;
         _config.ProgressUpdateInterval.Returns(5000);
 
         _mockForm = Substitute.For<ICDEWinForm>();
@@ -48,6 +54,36 @@ public class TestCDEWinPresenterBase
         _mockCatalogListViewHelper = Substitute.For<IListViewHelper<ICommonEntry>>();
         _mockForm.CatalogListViewHelper.Returns(_mockCatalogListViewHelper);
     }
+
+    [TearDown]
+    public virtual void DeleteCatalogFolder()
+    {
+        if (_catalogFolder == null) return;
+        try { Directory.Delete(_catalogFolder, recursive: true); }
+        catch (IOException) { /* a catalog still mapped by a presenter; the temp folder is cleaned by the OS */ }
+    }
+
+    /// <summary>
+    /// A loader that finds one <c>.cdex</c> for each of <paramref name="roots"/>, written to a temp folder (the app
+    /// only reads <c>.cdex</c>). Returns the paths in order, for tests that need them.
+    /// </summary>
+    protected ILoadCatalogService LoaderFor(IEnumerable<RootEntry> roots, out List<string> paths)
+    {
+        _catalogFolder ??= Directory.CreateTempSubdirectory("cdewintest-").FullName;
+        paths = [];
+        foreach (var root in roots)
+        {
+            var path = Path.Combine(_catalogFolder, $"cat{paths.Count}.cdex");
+            ColumnarFormat.Write(cdeLib.Entities.Soa.EntryStore.Build(root), path);
+            paths.Add(path);
+        }
+
+        var loader = Substitute.For<ILoadCatalogService>();
+        loader.GetColumnarFiles(Arg.Any<string>()).Returns(paths);
+        return loader;
+    }
+
+    protected ILoadCatalogService LoaderFor(IEnumerable<RootEntry> roots) => LoaderFor(roots, out _);
 
     protected void InitRootWithFile()
     {

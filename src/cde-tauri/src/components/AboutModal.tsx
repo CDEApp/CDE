@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Anchor, Button, Group, Modal, Text } from "@mantine/core";
 import { getName, getVersion } from "@tauri-apps/api/app";
-import { open } from "@tauri-apps/plugin-shell";
 import { releaseDateText, REPO_URL } from "../buildInfo";
+import { openLink } from "../openLink";
 
 interface Props {
   opened: boolean;
@@ -38,18 +38,9 @@ export function AboutModal({ opened, onClose }: Props) {
     };
   }, [opened]);
 
-  // Never let the webview navigate to the URL: hand it to the system browser. Only outside Tauri (plain
-  // browser dev) fall back to a new tab; inside Tauri a failure is a real problem, so surface it.
   const openRepo = (e: React.MouseEvent) => {
     e.preventDefault();
-    open(REPO_URL).catch((err) => {
-      if (!("__TAURI_INTERNALS__" in window)) {
-        window.open(REPO_URL, "_blank", "noopener,noreferrer");
-        return;
-      }
-      console.error("Failed to open the repository link", err);
-      setLinkError(`Could not open the link: ${err instanceof Error ? err.message : String(err)}`);
-    });
+    void openLink(REPO_URL, "repository").then(setLinkError);
   };
 
   return (

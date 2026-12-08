@@ -85,7 +85,6 @@ public class ProgramTests
             "DELETE /jobs/finished",
             "DELETE /jobs/{id:long}",
             "POST /catalogs/hash/preflight",
-            "POST /catalogs/migrate",
             "POST /catalogs/preflight",
             "POST /compare/summaries",
             "POST /jobs",
@@ -158,8 +157,7 @@ public class ProgramTests
     private static async Task<CatalogsResponse> CatalogsAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<CatalogsResponse>("/catalogs", JsonSerializerOptions.Web))!;
 
-    // The handshake must not wait on catalogs (a folder of legacy .cde files took over a minute); the UI
-    // starts the load with /session/reload and shows its progress.
+    // The handshake must not wait on catalogs; the UI starts the load with /session/reload and shows its progress.
     [Test]
     public async Task Startup_does_not_load_catalogs()
     {
@@ -185,27 +183,47 @@ public class ProgramTests
         Assert.That(catalogs.Catalogs.Single().RootPath, Does.StartWith(data));
     }
 
-    // Legacy .cde catalogs are slow and memory-heavy to load, so the sidecar lists them for the UI to migrate.
+    // The sidecar never reads a .cde (only cde-migrate does): /catalogs carries the file names for the UI notice.
+    // The file is not a catalog at all, so a load that opened it would fail.
     [Test]
-    public async Task Reload_lists_legacy_catalogs_instead_of_loading_them()
+    public async Task Reload_lists_legacy_catalogs_by_name_without_opening_them()
     {
-        var data = Path.Combine(_dir, "data");
-        Directory.CreateDirectory(data);
-        File.WriteAllText(Path.Combine(data, "a.txt"), "a");
-        var re = new cdeLib.Entities.RootEntry();
-        re.PopulateRoot(data);
-        re.ActualFileName = Path.Combine(_dir, "old.cde");
-        using (var repo = new cdeLib.Catalog.CatalogRepository(Serilog.Core.Logger.None)) await repo.Save(re);
+        var old = Path.Combine(_dir, "old.cde");
+        File.WriteAllBytes(old, [0xC1, 0xFF, 0x00, 0x13]);
+        using var client = AuthorisedClient();
+
+        var reload = await client.PostAsync("/session/reload", null);
+
+        Assert.That(TestCatalog.Events(await reload.Content.ReadAsStringAsync()).Last().Event, Is.EqualTo("done"));
+        var catalogs = await CatalogsAsync(client);
+        Assert.That(catalogs.CatalogsLoaded, Is.EqualTo(0));
+        Assert.That(catalogs.LegacyCatalogs, Is.EqualTo(new[] { old }));
+        Assert.That(catalogs.CatalogDir, Is.EqualTo(_dir));
+    }
+
+    [Test]
+    public async Task Reload_loads_the_cdex_and_still_lists_a_legacy_file_beside_it()
+    {
+        WriteCatalogIn(_dir);
+        var old = Path.Combine(_dir, "older.cde");
+        File.WriteAllBytes(old, [1, 2, 3]);
         using var client = AuthorisedClient();
 
         await client.PostAsync("/session/reload", null);
 
         var catalogs = await CatalogsAsync(client);
-        Assert.That(catalogs.CatalogsLoaded, Is.EqualTo(0));
-        var legacy = catalogs.LegacyCatalogs.Single();
-        Assert.That(legacy.Path, Is.EqualTo(re.ActualFileName));
-        Assert.That(legacy.SizeBytes, Is.GreaterThan(0));
-        Assert.That(legacy.Writable, Is.True);
+        Assert.That(catalogs.CatalogsLoaded, Is.EqualTo(1));
+        Assert.That(catalogs.LegacyCatalogs, Is.EqualTo(new[] { old }));
+    }
+
+    [Test]
+    public async Task The_migrate_route_is_gone()
+    {
+        using var client = AuthorisedClient();
+
+        var response = await client.PostAsync("/catalogs/migrate", null);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
     // The sidecar's current directory is just wherever cde-tauri was launched, so it is not searched.

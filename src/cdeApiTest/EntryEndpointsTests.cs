@@ -213,9 +213,6 @@ public class EntryEndpointsTests
 
     private sealed class FixedLoader(string cdex) : ILoadCatalogService
     {
-        public Task<List<RootEntry>> LoadRootEntriesAsync(string configPath, Action<int, int, string> progressCallback,
-            CancellationToken cancellationToken = default) => Task.FromResult(new List<RootEntry>());
-
         public IList<string> GetColumnarFiles(string configPath) => [cdex];
     }
 }

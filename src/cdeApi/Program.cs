@@ -44,7 +44,7 @@ app.MapCdeApi();
 
 // --- start and report the handshake on stdout ---
 // No catalogs are loaded here: the UI starts the load with POST /session/reload and shows its progress. Loading
-// first would hold back the handshake, and a folder of legacy .cde catalogs takes longer than the UI waits.
+// first would hold back the handshake, and a folder of many large catalogs takes longer than the UI waits.
 await app.StartAsync();
 
 var address = app.Services.GetRequiredService<IServer>()

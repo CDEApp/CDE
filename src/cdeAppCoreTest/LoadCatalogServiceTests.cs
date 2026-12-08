@@ -1,8 +1,7 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
+using System.Linq;
 using cdeAppCore;
-using cdeLib.Catalog;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
 using NUnit.Framework;
@@ -39,44 +38,37 @@ public class LoadCatalogServiceTests
         Directory.Delete(_otherDir, recursive: true);
     }
 
-    private RootEntry ScanData()
+    private void WriteColumnarCatalog(string name = "one.cdex")
     {
         var data = Path.Combine(_dir, "data");
         Directory.CreateDirectory(data);
         File.WriteAllText(Path.Combine(data, "a.txt"), "a");
         var re = new RootEntry();
         re.PopulateRoot(data);
-        return re;
-    }
-
-    private async Task WriteLegacyCatalogAsync()
-    {
-        var re = ScanData();
-        re.ActualFileName = Path.Combine(_dir, "one.cde");
-        using var repo = new CatalogRepository(Logger.None);
-        await repo.Save(re);
-    }
-
-    private void WriteColumnarCatalog()
-    {
-        var re = ScanData();
         re.SortAllChildrenByPath();
         re.SetSummaryFields();
-        ColumnarFormat.Write(re, Path.Combine(_dir, "one.cdex"));
+        ColumnarFormat.Write(re, Path.Combine(_dir, name));
+    }
+
+    // Not a catalog at all: discovery that opened it would fail, so listing it proves it is only named.
+    private string WriteLegacyFile(string name = "one.cde", string folder = null)
+    {
+        var path = Path.Combine(folder ?? _dir, name);
+        File.WriteAllBytes(path, [0xC1, 0xFF, 0x00]);
+        return path;
     }
 
     // "." and the requested folder are the same directory, the default when the app runs in its catalog folder.
     [TestCase(".")]
     [TestCase("./")]
     [TestCase(null, TestName = "requested folder given as the absolute current directory")]
-    public async Task Legacy_catalog_is_loaded_once_when_the_folders_overlap(string configPath)
+    public void Legacy_file_is_listed_once_when_the_folders_overlap(string configPath)
     {
-        await WriteLegacyCatalogAsync();
+        var legacy = WriteLegacyFile();
 
-        var roots = await new LoadCatalogService(Logger.None)
-            .LoadRootEntriesAsync(configPath ?? _dir, null);
+        var files = new LoadCatalogService(Logger.None).GetLegacyFiles(configPath ?? _dir);
 
-        Assert.That(roots, Has.Count.EqualTo(1));
+        Assert.That(files.Select(Path.GetFullPath), Is.EqualTo(new[] { legacy }).IgnoreCase);
     }
 
     [TestCase(".")]
@@ -91,24 +83,46 @@ public class LoadCatalogServiceTests
     }
 
     [Test]
-    public async Task Without_the_current_directory_only_the_requested_folder_is_searched()
+    public void A_cdex_is_never_listed_as_legacy_and_a_cde_never_as_columnar()
     {
-        await WriteLegacyCatalogAsync();
+        WriteColumnarCatalog();
+        var legacy = WriteLegacyFile();
+        var service = new LoadCatalogService(Logger.None);
+
+        Assert.That(service.GetLegacyFiles(_dir).Select(Path.GetFullPath), Is.EqualTo(new[] { legacy }).IgnoreCase);
+        Assert.That(service.GetColumnarFiles(_dir).Select(Path.GetExtension), Is.All.EqualTo(".cdex"));
+    }
+
+    [Test]
+    public void Files_one_folder_down_are_found()
+    {
+        var sub = Directory.CreateDirectory(Path.Combine(_otherDir, "sub")).FullName;
+        var legacy = WriteLegacyFile("deep.cde", sub);
+
+        var files = new LoadCatalogService(Logger.None, includeCurrentDirectory: false).GetLegacyFiles(_otherDir);
+
+        Assert.That(files, Is.EqualTo(new[] { legacy }));
+    }
+
+    [Test]
+    public void Without_the_current_directory_only_the_requested_folder_is_searched()
+    {
+        WriteLegacyFile();
         WriteColumnarCatalog();
         var service = new LoadCatalogService(Logger.None, includeCurrentDirectory: false);
 
-        Assert.That(await service.LoadRootEntriesAsync(_otherDir, null), Is.Empty);
+        Assert.That(service.GetLegacyFiles(_otherDir), Is.Empty);
         Assert.That(service.GetColumnarFiles(_otherDir), Is.Empty);
     }
 
     [Test]
-    public async Task By_default_the_current_directory_is_searched_too()
+    public void By_default_the_current_directory_is_searched_too()
     {
-        await WriteLegacyCatalogAsync();
+        WriteLegacyFile();
         WriteColumnarCatalog();
         var service = new LoadCatalogService(Logger.None);
 
-        Assert.That(await service.LoadRootEntriesAsync(_otherDir, null), Has.Count.EqualTo(1));
+        Assert.That(service.GetLegacyFiles(_otherDir), Has.Count.EqualTo(1));
         Assert.That(service.GetColumnarFiles(_otherDir), Has.Count.EqualTo(1));
     }
 }
