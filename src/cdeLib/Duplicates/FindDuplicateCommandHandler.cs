@@ -15,21 +15,25 @@ namespace cdeLib.Duplicates;
 public class FindDuplicateCommandHandler : IRequestHandler<FindDuplicatesCommand>
 {
     private readonly Duplication _duplication;
-    private readonly ICatalogRepository _catalogRepository;
+    private readonly Func<IList<string>> _findCatalogs;
     private readonly ILogger _logger;
 
-    public FindDuplicateCommandHandler(Duplication duplication, ICatalogRepository catalogRepository,
-        ILogger logger)
+    public FindDuplicateCommandHandler(Duplication duplication, ILogger logger)
+        : this(duplication, logger, () => CatalogFiles.FindCdex(["./"]))
+    {
+    }
+
+    internal FindDuplicateCommandHandler(Duplication duplication, ILogger logger, Func<IList<string>> findCatalogs)
     {
         _duplication = duplication;
-        _catalogRepository = catalogRepository;
         _logger = logger;
+        _findCatalogs = findCatalogs;
     }
 
     public Task OnHandle(FindDuplicatesCommand request, CancellationToken cancellationToken)
     {
         // Dupes is read-only: work directly over the memory-mapped .cdex readers, no pointer tree.
-        var cdexFiles = _catalogRepository.GetColumnarFileList(["./"]);
+        var cdexFiles = _findCatalogs();
         if (cdexFiles.Count == 0)
         {
             _logger.Warning("No .cdex catalogs found. Run cde-migrate to convert legacy .cde catalogs, or cde scan to create new ones.");

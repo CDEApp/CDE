@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using cdeLib;
-using cdeLib.Catalog;
 using cdeLib.Duplicates;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
@@ -138,8 +137,7 @@ public class CatalogRootProbeTests
         config.Config.Returns(new AppConfigurationSection { Display = new DisplaySection { ConsoleLogToSeq = true } });
         var handler = new HashCatalogCommandHandler(logger, Substitute.For<IApplicationDiagnostics>(),
             new Duplication(Substitute.For<ILogger>(), config, Substitute.For<IApplicationDiagnostics>(),
-                new OperationCancellation()),
-            new CatalogRepository(Serilog.Core.Logger.None));
+                new OperationCancellation()));
 
         await handler.OnHandle(new HashCatalogCommand { CatalogPath = cdex }, CancellationToken.None);
 

@@ -4,11 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
-using cdeLib.Catalog;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
 using cdeLib.Entities.Soa;
-using Serilog;
 
 namespace cdeMemProbe;
 
@@ -19,7 +17,7 @@ namespace cdeMemProbe;
 /// retained size, so this lives in its own minimal process.
 ///
 /// Usage:
-///   cdeMemProbe --generate &lt;N&gt; [--hashes] [--out &lt;path.cde&gt;] [--seed N]
+///   cdeMemProbe --generate &lt;N&gt; [--hashes] [--out &lt;path.cdex&gt;] [--seed N]
 ///       Generate a synthetic catalog of ~N entries and save it. Prints the path. No measurement.
 ///
 ///   cdeMemProbe --report &lt;N&gt; [--out perf.json] [--cde path/to/cde] [--work dir] [--seed N] [--direct]
@@ -31,30 +29,24 @@ namespace cdeMemProbe;
 ///   cdeMemProbe --readme --current perf.json --file Readme.md
 ///       Regenerate the performance table between the perf-table markers.
 ///
-///   cdeMemProbe &lt;path.cde&gt; [--no-header]
-///       Load the catalog, settle the GC, and emit one CSV row of footprint metrics.
+///   cdeMemProbe --flat &lt;file.cdex&gt; [--pattern X] [--path]
+///       Open the catalog over its memory map, search it, and emit one CSV row of footprint metrics.
 ///
 /// Typical flow (clean measurement = generate and measure in separate processes):
-///   cdeMemProbe --generate 1000000 --out fixture-1m.cde
-///   cdeMemProbe fixture-1m.cde
+///   cdeMemProbe --generate 1000000 --out fixture-1m.cdex
+///   cdeMemProbe --flat fixture-1m.cdex
 /// </summary>
 public static class Program
 {
-    private const string CsvHeader =
-        "file,entries,loadMs,managedBytes,peakWorkingSet,privateBytes,bytesPerEntry";
-
     public static async Task<int> Main(string[] args)
     {
         if (args.Length == 0)
         {
             await Console.Error.WriteLineAsync(
-                "usage: cdeMemProbe --generate <N> [--hashes] [--out <path>] [--seed N]\n" +
-                "       cdeMemProbe <path.cde> [--no-header]");
+                "usage: cdeMemProbe --generate <N> [--hashes] [--out <path.cdex>] [--seed N]\n" +
+                "       cdeMemProbe --flat <file.cdex> [--pattern X] [--path]");
             return 1;
         }
-
-        // Silent Serilog logger (no sinks) so CatalogRepository stays quiet and out of the CSV.
-        var logger = new LoggerConfiguration().CreateLogger();
 
         if (HasFlag(args, "--search-child", out var childFile) && !string.IsNullOrEmpty(childFile))
         {
@@ -96,11 +88,6 @@ public static class Program
             return MeasureSoa(args);
         }
 
-        if (HasFlag(args, "--migrate", out var migrateIn))
-        {
-            return Migrate(args, migrateIn, logger);
-        }
-
         if (HasFlag(args, "--flat", out var flatFile))
         {
             return MeasureFlat(args, flatFile);
@@ -108,14 +95,14 @@ public static class Program
 
         if (HasFlag(args, "--generate", out var genValue))
         {
-            return await GenerateAsync(args, genValue, logger);
+            return await GenerateAsync(args, genValue);
         }
 
-        return await MeasureAsync(args[0], !HasFlag(args, "--no-header", out _),
-            asStore: HasFlag(args, "--store", out _), logger);
+        await Console.Error.WriteLineAsync($"unknown arguments: {string.Join(' ', args)}");
+        return 1;
     }
 
-    private static async Task<int> GenerateAsync(string[] args, string? countArg, ILogger logger)
+    private static async Task<int> GenerateAsync(string[] args, string? countArg)
     {
         if (!int.TryParse(countArg, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
         {
@@ -128,16 +115,13 @@ public static class Program
         var seed = HasFlag(args, "--seed", out var seedArg) && int.TryParse(seedArg, out var s) ? s : 42;
         var outPath = HasFlag(args, "--out", out var outArg) && !string.IsNullOrWhiteSpace(outArg)
             ? outArg!
-            : Path.Combine(Path.GetTempPath(), $"cde-synthetic-{count}{(withHashes ? "-hashed" : "")}.cde");
+            : Path.Combine(Path.GetTempPath(), $"cde-synthetic-{count}{(withHashes ? "-hashed" : "")}.cdex");
 
         await Console.Error.WriteLineAsync($"Generating ~{count:N0} entries (hashes={withHashes}, seed={seed}) ...");
         var sw = Stopwatch.StartNew();
         var root = SyntheticCatalog.Generate(count, withHashes, seed, sharedNames: sharedNames);
         root.ActualFileName = outPath;
-        using (var repo = new CatalogRepository(logger))
-        {
-            await repo.Save(root);
-        }
+        ColumnarFormat.Write(EntryStore.Build(root), outPath);
         sw.Stop();
 
         var actual = root.FileEntryCount + root.DirEntryCount;
@@ -200,122 +184,6 @@ public static class Program
     {
         var tree = SyntheticCatalog.Generate(count, withHashes, seed: 42, sharedNames: sharedNames);
         return EntryStore.Build(tree);
-    }
-
-    private static async Task<int> MeasureAsync(string file, bool printHeader, bool asStore, ILogger logger)
-    {
-        if (!File.Exists(file))
-        {
-            await Console.Error.WriteLineAsync($"catalog not found: {file}");
-            return 1;
-        }
-
-        var sw = Stopwatch.StartNew();
-        // Load (and for --store, convert to the SoA store) inside a synchronous helper so the source
-        // tree is a plain local that goes fully out of scope before we measure. (An async helper would
-        // capture the tree in its state machine and the store measurement would double-count it.)
-        var (measured, entries) = asStore
-            ? LoadAsStore(file, logger)
-            : LoadAsTree(file, logger);
-        sw.Stop();
-
-        if (measured == null)
-        {
-            await Console.Error.WriteLineAsync($"failed to load catalog: {file}");
-            return 1;
-        }
-
-        // Settle the GC so GetTotalMemory reflects retained (live) objects, not transient load garbage.
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        var managedBytes = GC.GetTotalMemory(true);
-        using var proc = Process.GetCurrentProcess();
-        var peakWorkingSet = proc.PeakWorkingSet64;
-        var privateBytes = proc.PrivateMemorySize64;
-
-        // Keep the measured object (tree or store) alive across the measurement.
-        GC.KeepAlive(measured);
-
-        var bytesPerEntry = entries > 0 ? (double)managedBytes / entries : 0;
-
-        if (printHeader)
-        {
-            await Console.Out.WriteLineAsync(CsvHeader);
-        }
-
-        await Console.Out.WriteLineAsync(string.Join(',',
-            Path.GetFileName(file),
-            entries.ToString(CultureInfo.InvariantCulture),
-            sw.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture),
-            managedBytes.ToString(CultureInfo.InvariantCulture),
-            peakWorkingSet.ToString(CultureInfo.InvariantCulture),
-            privateBytes.ToString(CultureInfo.InvariantCulture),
-            bytesPerEntry.ToString("F2", CultureInfo.InvariantCulture)));
-        return 0;
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (object Measured, long Entries) LoadAsTree(string file, ILogger logger)
-    {
-        using var repo = new CatalogRepository(logger);
-        var root = repo.LoadDirCache(file);
-        if (root == null) return (null!, 0);
-        return (root, root.FileEntryCount + root.DirEntryCount);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (object Measured, long Entries) LoadAsStore(string file, ILogger logger)
-    {
-        using var repo = new CatalogRepository(logger);
-        var root = repo.LoadDirCache(file);
-        if (root == null) return (null!, 0);
-        var entries = root.FileEntryCount + root.DirEntryCount;
-        var store = EntryStore.Build(root);
-        // root is a plain local; once this returns it is unreferenced and collectable, leaving only
-        // the store (which reuses the tree's interned name strings) for the caller to measure.
-        return (store, entries);
-    }
-
-    /// <summary>
-    /// One-way migration: load an existing MessagePack .cde, convert to the SoA EntryStore, and write
-    /// the columnar/mmap format. Usage: cdeMemProbe --migrate &lt;in.cde&gt; [--out &lt;out.cdex&gt;]
-    /// </summary>
-    private static int Migrate(string[] args, string? inFile, ILogger logger)
-    {
-        if (string.IsNullOrWhiteSpace(inFile) || !File.Exists(inFile))
-        {
-            Console.Error.WriteLine("--migrate requires an existing <in.cde>, e.g. --migrate cat.cde --out cat.cdex");
-            return 1;
-        }
-
-        var outFile = HasFlag(args, "--out", out var outArg) && !string.IsNullOrWhiteSpace(outArg)
-            ? outArg!
-            : Path.ChangeExtension(inFile, ".cdex");
-
-        var sw = Stopwatch.StartNew();
-        EntryStore store;
-        using (var repo = new CatalogRepository(logger))
-        {
-            var root = repo.LoadDirCache(inFile);
-            if (root == null)
-            {
-                Console.Error.WriteLine($"failed to load catalog: {inFile}");
-                return 1;
-            }
-            store = EntryStore.Build(root);
-        }
-        ColumnarFormat.Write(store, outFile);
-        sw.Stop();
-
-        var srcLen = new FileInfo(inFile).Length;
-        var dstLen = new FileInfo(outFile).Length;
-        Console.Error.WriteLine(
-            $"migrated {store.Count:N0} entries: {Path.GetFileName(inFile)} ({srcLen:N0} B) -> " +
-            $"{Path.GetFileName(outFile)} ({dstLen:N0} B) in {sw.ElapsedMilliseconds:N0} ms");
-        Console.WriteLine(outFile);
-        return 0;
     }
 
     /// <summary>

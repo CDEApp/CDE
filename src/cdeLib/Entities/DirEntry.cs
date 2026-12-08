@@ -3,13 +3,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using cdeLib.Infrastructure;
-using MessagePack;
 using Serilog;
 
 namespace cdeLib.Entities;
 
 [DebuggerDisplay("Path = {Path} {Size}, Count = {Children != null ? Children.Count : 0} P{IsPartialHash} #{Hash.IsSet ? Hash.HashB : 0}")]
-[MessagePackObject]
 public sealed class DirEntry : ICommonEntry
 {
     private string _path;
@@ -46,26 +44,20 @@ public sealed class DirEntry : ICommonEntry
 
     private ExtraData EnsureExtra() => _extra ??= new ExtraData();
 
-    [IgnoreMember]
     public DateTime Modified
     {
         get => DateTime.FromBinary(ModifiedTicks);
         set => ModifiedTicks = value.Ticks;
     }
 
-    [Key(1)]
     public long ModifiedTicks { get; set; }
 
-    [MessagePackFormatter(typeof(Infrastructure.Serialization.Hash16Formatter))]
-    [Key(2)]
     public Hash16 Hash { get; set; }
 
-    [Key(6)]
     public Flags BitFields { get; set; }
 
     #region BitFields based properties
 
-    [IgnoreMember]
     public bool IsDirectory
     {
         get => (BitFields & Flags.Directory) == Flags.Directory;
@@ -82,7 +74,6 @@ public sealed class DirEntry : ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public bool IsModifiedBad
     {
         get => (BitFields & Flags.ModifiedBad) == Flags.ModifiedBad;
@@ -99,7 +90,6 @@ public sealed class DirEntry : ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public bool IsReparsePoint
     {
         get => (BitFields & Flags.ReparsePoint) == Flags.ReparsePoint;
@@ -120,7 +110,6 @@ public sealed class DirEntry : ICommonEntry
     /// True when the entry has a trustworthy hash. A legacy partial hash (PartialHash without PartialHashV2,
     /// issue #37) reads as false here. Check this before <see cref="IsPartialHash"/>, which reflects only the raw bit.
     /// </summary>
-    [IgnoreMember]
     public bool IsHashDone
     {
         get => BitFields.IsHashUsable();
@@ -141,7 +130,6 @@ public sealed class DirEntry : ICommonEntry
     /// The raw partial-hash bit. Only meaningful when <see cref="IsHashDone"/> is true; setting it also sets or
     /// clears PartialHashV2 so new partial hashes are marked as made by the fixed algorithm.
     /// </summary>
-    [IgnoreMember]
     public bool IsPartialHash
     {
         get => (BitFields & Flags.PartialHash) == Flags.PartialHash;
@@ -158,7 +146,6 @@ public sealed class DirEntry : ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public bool IsDefaultSort
     {
         get => (BitFields & Flags.DefaultSort) == Flags.DefaultSort;
@@ -180,7 +167,6 @@ public sealed class DirEntry : ICommonEntry
     /// <summary>
     /// if this is a directory number of files contained in its hierarchy
     /// </summary>
-    [IgnoreMember]
     public uint FileEntryCount
     {
         get => _extra?.FileEntryCount ?? 0;
@@ -197,7 +183,6 @@ public sealed class DirEntry : ICommonEntry
     /// <summary>
     /// if this is a directory number of dirs contained in its hierarchy
     /// </summary>
-    [IgnoreMember]
     public uint DirEntryCount
     {
         get => _extra?.DirEntryCount ?? 0;
@@ -446,7 +431,6 @@ public sealed class DirEntry : ICommonEntry
     }
 
     // ReSharper disable MemberCanBePrivate.Global
-    [Key(3)]
     public IList<DirEntry> Children
     {
         get => _extra?.Children;
@@ -474,7 +458,6 @@ public sealed class DirEntry : ICommonEntry
         extra.Children.Add(child);
     }
 
-    [Key(4)]
     public long Size { get; set; }
 
     private static readonly char[] PathSeparators = ['\\', '/'];
@@ -482,7 +465,6 @@ public sealed class DirEntry : ICommonEntry
     /// <summary>
     /// RootEntry this is the root path, DirEntry this is the entry name.
     /// </summary>
-    [Key(5)]
     public string Path
     {
         //NOTE: Separating the extension from the path is more memory efficient (300MB saved on 6000MB load) but slower.
@@ -531,13 +513,11 @@ public sealed class DirEntry : ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public ICommonEntry ParentCommonEntry { get; set; }
 
     /// <summary>
     /// Populated on load, not saved to disk.
     /// </summary>
-    [IgnoreMember]
     //public string FullPath { get; set; }
     public string FullPath => ParentCommonEntry.MakeFullPath(this);
 
@@ -546,8 +526,6 @@ public sealed class DirEntry : ICommonEntry
     /// If this entry is a directory this infects all child entries as well.
     /// Populated on load not saved to disk.
     /// </summary>
-    //[Key(7)]
-    [IgnoreMember]
     public bool PathProblem => IsBadPath();
 
     public void TraverseTreePair(TraverseFunc func)

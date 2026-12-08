@@ -13,7 +13,6 @@ deltas are attributable to the change under test, not to fixture drift.
 | Tool | Project | Measures |
 |------|---------|----------|
 | `cdeMemProbe` | `src/cdeMemProbe` | **Retained** managed heap + working set after load, bytes/entry, load wall-clock |
-| `CatalogLoadBenchmarks` | `src/cdeBenchmarks` | Load wall-clock + allocations (BenchmarkDotNet) |
 | `SearchBenchmarks` | `src/cdeBenchmarks` | Find throughput across {substring,regex} × {name,path} |
 | `SyntheticCatalog` | `src/cdeMemProbe` | Shared deterministic fixture generator (seed 42, ~50:1 file:dir) |
 
@@ -31,11 +30,8 @@ dotnet build src/cdeBenchmarks/cdeBenchmarks.csproj -c Release
 
 # Footprint: generate a fixture, then measure it in a clean process
 $probe = "src/cdeMemProbe/bin/Release/net10.0/cdeMemProbe.dll"
-dotnet $probe --generate 1000000 --out $env:TEMP\fix-1m.cde
-dotnet $probe $env:TEMP\fix-1m.cde            # add --hashes to --generate for the hashed variant
-
-# Load timing + allocations
-dotnet run --project src/cdeBenchmarks -c Release -- --filter *CatalogLoad*
+dotnet $probe --generate 1000000 --out $env:TEMP\fix-1m.cdex
+dotnet $probe --flat $env:TEMP\fix-1m.cdex    # add --hashes to --generate for the hashed variant
 
 # Search timings
 dotnet run --project src/cdeBenchmarks -c Release -- --filter *Search*
@@ -47,6 +43,8 @@ Machine: Windows 11, .NET 10, Server GC. Synthetic fixture, seed 42, ~50 files p
 Raw footprint rows in [`footprint-baseline.csv`](./footprint-baseline.csv).
 
 ### Footprint (retained managed heap after load)
+
+Measured with the pointer-tree loader of the legacy `.cde` format, which has since been removed (#234), so the commands above no longer reproduce these rows.
 
 | Entries | Hashes | Managed heap | Working set | **Bytes / entry** | Load ms |
 |--------:|:------:|-------------:|------------:|------------------:|--------:|

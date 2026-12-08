@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using cdeLib;
-using cdeLib.Catalog;
 using cdeLib.Duplicates;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
@@ -51,10 +50,7 @@ public class HashSingleCatalogTests
     [TestCase("  ")]
     public void No_catalog_given_means_every_catalog_found(string catalogPath)
     {
-        var repository = Substitute.For<ICatalogRepository>();
-        repository.GetColumnarFileList(Arg.Any<IEnumerable<string>>()).Returns(new List<string> { "a.cdex", "b.cdex" });
-
-        var files = HashCatalogTargets.Resolve(catalogPath, repository, out var problem);
+        var files = HashCatalogTargets.Resolve(catalogPath, () => new List<string> { "a.cdex", "b.cdex" }, out var problem);
 
         Assert.That(files, Is.EqualTo(new[] { "a.cdex", "b.cdex" }));
         Assert.That(problem, Is.Null);
@@ -63,10 +59,7 @@ public class HashSingleCatalogTests
     [Test]
     public void No_catalogs_found_explains_how_to_get_some()
     {
-        var repository = Substitute.For<ICatalogRepository>();
-        repository.GetColumnarFileList(Arg.Any<IEnumerable<string>>()).Returns(new List<string>());
-
-        var files = HashCatalogTargets.Resolve(null, repository, out var problem);
+        var files = HashCatalogTargets.Resolve(null, () => new List<string>(), out var problem);
 
         Assert.That(files, Is.Empty);
         Assert.That(problem, Does.Contain("cde-migrate"));
@@ -76,13 +69,13 @@ public class HashSingleCatalogTests
     public void A_named_cdex_is_the_only_catalog_and_nothing_else_is_searched()
     {
         var cdex = Touch("one.cdex");
-        var repository = Substitute.For<ICatalogRepository>();
+        var searched = false;
 
-        var files = HashCatalogTargets.Resolve(cdex, repository, out var problem);
+        var files = HashCatalogTargets.Resolve(cdex, () => { searched = true; return new List<string>(); }, out var problem);
 
         Assert.That(files, Is.EqualTo(new[] { cdex }));
         Assert.That(problem, Is.Null);
-        repository.DidNotReceiveWithAnyArgs().GetColumnarFileList(default!);
+        Assert.That(searched, Is.False);
     }
 
     [Test]
@@ -90,7 +83,7 @@ public class HashSingleCatalogTests
     {
         var missing = Path.Combine(_dir, "nope.cdex");
 
-        var files = HashCatalogTargets.Resolve(missing, Substitute.For<ICatalogRepository>(), out var problem);
+        var files = HashCatalogTargets.Resolve(missing, out var problem);
 
         Assert.That(files, Is.Empty);
         Assert.That(problem, Does.Contain("not found").And.Contain(missing));
@@ -101,7 +94,7 @@ public class HashSingleCatalogTests
     {
         var cde = Touch("old.cde");
 
-        var files = HashCatalogTargets.Resolve(cde, Substitute.For<ICatalogRepository>(), out var problem);
+        var files = HashCatalogTargets.Resolve(cde, out var problem);
 
         Assert.That(files, Is.Empty);
         Assert.That(problem, Does.Contain(cde).And.Contain("cde-migrate"));
@@ -112,7 +105,7 @@ public class HashSingleCatalogTests
     {
         var txt = Touch("notes.txt");
 
-        var files = HashCatalogTargets.Resolve(txt, Substitute.For<ICatalogRepository>(), out var problem);
+        var files = HashCatalogTargets.Resolve(txt, out var problem);
 
         Assert.That(files, Is.Empty);
         Assert.That(problem, Does.Contain("not a .cdex catalog"));
@@ -181,8 +174,7 @@ public class HashSingleCatalogTests
         var handler = new HashCatalogCommandHandler(Substitute.For<Serilog.ILogger>(),
             Substitute.For<IApplicationDiagnostics>(),
             new Duplication(Substitute.For<ILogger>(), Config(), Substitute.For<IApplicationDiagnostics>(),
-                new OperationCancellation()),
-            new CatalogRepository(Serilog.Core.Logger.None));
+                new OperationCancellation()));
 
         await handler.OnHandle(new HashCatalogCommand { CatalogPath = one }, CancellationToken.None);
 

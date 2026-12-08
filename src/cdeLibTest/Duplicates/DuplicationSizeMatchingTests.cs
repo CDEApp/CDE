@@ -85,10 +85,8 @@ public class DuplicationSizeMatchingTests
             var bad = System.IO.Path.Combine(dir, "bad.cdex");
             System.IO.File.WriteAllText(bad, "this is not a catalog at all, just text that is long enough");
 
-            var repo = Substitute.For<cdeLib.Catalog.ICatalogRepository>();
-            repo.GetColumnarFileList(Arg.Any<IEnumerable<string>>()).Returns(new List<string> { bad, good });
             var serilog = Substitute.For<Serilog.ILogger>();
-            var handler = new FindDuplicateCommandHandler(NewDuplication(), repo, serilog);
+            var handler = new FindDuplicateCommandHandler(NewDuplication(), serilog, () => new List<string> { bad, good });
 
             var sw = new System.IO.StringWriter();
             var original = Console.Out;

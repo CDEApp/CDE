@@ -216,28 +216,6 @@ public class XxHash128FlagTests
     }
 
     [Test]
-    public async Task Loading_a_cde_drops_its_hashes_and_keeps_the_other_flags()
-    {
-        var cde = Path.Combine(_dir, "t.cde");
-        var root = Tree(withHashes: true);
-        root.ActualFileName = cde;
-        using var repository = new CatalogRepository(Serilog.Core.Logger.None);
-        await repository.Save(root);
-
-        var loaded = repository.LoadDirCache(cde);
-
-        foreach (var name in new[] { "full.bin", "partial.bin", "plain.bin" })
-        {
-            var e = File_(loaded, name);
-            Assert.That(e.IsHashDone, Is.False, name);
-            Assert.That(e.BitFields & FlagsExtensions.HashBits, Is.EqualTo(EFlags.None), name);
-            Assert.That(e.Hash, Is.EqualTo(default(Hash16)), name);
-        }
-
-        Assert.That(File_(loaded, "link").BitFields, Is.EqualTo(EFlags.Directory | EFlags.ReparsePoint));
-    }
-
-    [Test]
     public async Task Dupes_over_a_legacy_catalog_finds_no_sets()
     {
         var same = Bytes(2000, 5);
@@ -279,11 +257,9 @@ public class XxHash128FlagTests
                 f.IsPartialHash = false;
             }
         });
-        var repository = Substitute.For<ICatalogRepository>();
-        repository.GetColumnarFileList(Arg.Any<IEnumerable<string>>()).Returns([cdex]);
         var warnings = Substitute.For<Serilog.ILogger>();
         var duplication = new Duplication(Substitute.For<ILogger>(), Config(), Substitute.For<IApplicationDiagnostics>(), new OperationCancellation());
-        var handler = new FindDuplicateCommandHandler(duplication, repository, warnings);
+        var handler = new FindDuplicateCommandHandler(duplication, warnings, () => [cdex]);
 
         await RunQuietly(handler);
         warnings.DidNotReceive().Warning(Arg.Is<string>(s => s.Contains("older cde version")), Arg.Any<string>());

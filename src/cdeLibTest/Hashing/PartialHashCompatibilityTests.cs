@@ -9,8 +9,6 @@ using cdeLib.Entities.Columnar;
 using cdeLib.Entities.Soa;
 using cdeLib.Infrastructure;
 using cdeLib.Infrastructure.Config;
-using cdeLib.Infrastructure.Serialization;
-using MessagePack;
 using NSubstitute;
 using NUnit.Framework;
 using EFlags = cdeLib.Entities.Flags;
@@ -145,22 +143,6 @@ public class PartialHashCompatibilityTests
             Assert.That(tree.Children.First(c => c.Path == "old.bin").IsHashDone, Is.False);
         }
         finally { File.Delete(path); }
-    }
-
-    [Test]
-    public void New_flag_round_trips_through_messagepack_cde()
-    {
-        var root = new RootEntry { Path = @"C:\test" };
-        root.AddChild(NewStyle("new.bin", 11));
-        root.AddChild(Legacy("old.bin", 22));
-
-        var bytes = MessagePackSerializer.Serialize(root, MessagePackConfig.Options);
-        var back = MessagePackSerializer.Deserialize<RootEntry>(bytes, MessagePackConfig.Options);
-
-        var n = back.Children.First(c => c.Path == "new.bin");
-        Assert.That(n.IsHashDone && n.IsPartialHash, Is.True);
-        Assert.That(n.BitFields & EFlags.PartialHashV2, Is.EqualTo(EFlags.PartialHashV2));
-        Assert.That(back.Children.First(c => c.Path == "old.bin").IsHashDone, Is.False);
     }
 
     [Test]

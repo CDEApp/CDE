@@ -2,7 +2,6 @@
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using cdeLib.Catalog;
 using cdeLib.Entities.Columnar;
 using CatalogFile = cdeLib.Infrastructure.CatalogFile;
 using JetBrains.Annotations;
@@ -20,36 +19,20 @@ public class UpdateCommand : IRequest
 [UsedImplicitly]
 public class UpdateCommandHandler : IRequestHandler<UpdateCommand>
 {
-    private readonly ICatalogRepository _catalogRepository;
     private readonly ILogger _logger;
 
-    public UpdateCommandHandler(ICatalogRepository catalogRepository, ILogger logger)
+    public UpdateCommandHandler(ILogger logger)
     {
-        _catalogRepository = catalogRepository;
         _logger = logger;
     }
 
-    public async Task OnHandle(UpdateCommand request, CancellationToken cancellationToken)
+    public Task OnHandle(UpdateCommand request, CancellationToken cancellationToken)
     {
-        if (request.FileName?.EndsWith(".cdex", StringComparison.OrdinalIgnoreCase) == true)
-        {
-            SetCdexDescription(request);
-            return;
-        }
+        if (request.FileName?.EndsWith(".cdex", StringComparison.OrdinalIgnoreCase) != true)
+            throw new ArgumentException($"{request.FileName} is not a .cdex catalog.", nameof(request));
 
-        var rootEntry = _catalogRepository.LoadDirCache(request.FileName);
-        var isDirty = false;
-
-        if (!string.IsNullOrEmpty(request.Description))
-        {
-            _logger.Information("updating catalog {FileName} with description {Description}", request.FileName,
-                request.Description);
-            rootEntry.Description = request.Description;
-            isDirty = true;
-        }
-
-        if (isDirty)
-            await _catalogRepository.Save(rootEntry);
+        SetCdexDescription(request);
+        return Task.CompletedTask;
     }
 
     private void SetCdexDescription(UpdateCommand request)

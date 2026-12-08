@@ -24,7 +24,7 @@ CDE is a high-performance file system cataloging utility written in C# that crea
   - Target: .NET 10
   - Contains all catalog operations, hashing, duplicate detection
   - Uses CQRS pattern with SlimMessageBus
-  - Serialization: columnar `.cdex` (zero-copy, memory-mapped), plus MessagePack for the legacy `.cde` tree format
+  - Serialization: columnar `.cdex` (zero-copy, memory-mapped); no `.cde` reader or writer, no MessagePack
   - Key dependencies: Autofac, SlimMessageBus, Serilog
 
 - **cdeAppCore** - Frontend-agnostic application core
@@ -120,13 +120,12 @@ on-disk `.cdex`/`.cde` formats and the `cde` CLI are unchanged.
 Two on-disk catalog formats:
 
 - **Columnar `.cdex`** (`Entities/Columnar/ColumnarFormat.cs`) - **Current/primary format.** A struct-of-arrays layout designed for *zero-copy reads over a memory-mapped file*: "loading" a catalog is mmap-ing it, so no managed object graph is materialised and the working set is only the file pages a query touches (reclaimable OS page cache, not GC heap). Custom binary layout with a `"CDEX"` magic header and dense, homogeneous columns (names, sizes, timestamps, hashes, tree links) — a name-only search scans just the name columns and never pages in the rest. Written directly by `scan`; read via `ColumnarCatalogReader`.
-- **Legacy `.cde` tree format** - The original materialised directory-tree format, serialized in `Catalog/CatalogRepository.cs`:
-  - **MessagePack** - the only protocol for `.cde` (`MessagePackConfig.Options`, custom `Hash16Formatter`/resolver)
+- **Legacy `.cde` tree format** - The original materialised directory-tree format (MessagePack). Only `src/cdeMigrate` reads it, with its own MessagePack references and frozen entry types; `cdeLib` has no reader or writer, and `CatalogFiles` only finds `.cde` files by name.
 
 ### Hashing
 
 - **XxHash128** (`System.IO.Hashing`, seed 0) - the file content hash since issue #222, for both the partial and the full hash. All 128 bits are kept in `Hash16` (`HashA` = high 64 bits, `HashB` = low 64 bits, so the `HashA:x16 + HashB:x16` hex that `EntryRecords` prints equals `xxh128sum` output). `HashHelper` is the only producer: one-shot over a single read for the partial hash, incremental over pooled 1 MB reads to end of file for the full hash.
-  - **Breaking change (issue #222)**: earlier builds hashed with MurmurHash3-32. A `.cdex` hashed by this build carries header flag bit2 (`ColumnarFormat.FlagHashXxHash128`). A hash column without that bit (`ColumnarCatalogReader.Hashes == CatalogHashes.Legacy`) and every hash in a `.cde` are never usable: the reader masks their hash flags so they read as unhashed (`BitFields` is the masked `EntryFlagsColumn`; read hash state only through the reader), `CatalogRepository.Read` clears them on load, `cde hash` recomputes them, a rescan reuses none, `cde migrate` writes no hash column, and `cde dupes` ignores them. `cde hash` and `cde dupes` log one line per such catalog. `cde update --desc` re-saves a `.cde` without its old hashes; on a `.cdex` it rewrites only the description and leaves every other column, hashes included, as they were. The `.cdex` version is not bumped and old catalogs stay readable. Downgrade caveat: an older build ignores the bit and may compare its MurmurHash3 values with XxHash128 ones (missed duplicates, no false ones), and a `cde hash` by an older build drops the bit, so the next new build recomputes everything; run the new build's `cde hash` after any downgrade round trip.
+  - **Breaking change (issue #222)**: earlier builds hashed with MurmurHash3-32. A `.cdex` hashed by this build carries header flag bit2 (`ColumnarFormat.FlagHashXxHash128`). A hash column without that bit (`ColumnarCatalogReader.Hashes == CatalogHashes.Legacy`) and every hash in a `.cde` are never usable: the reader masks their hash flags so they read as unhashed (`BitFields` is the masked `EntryFlagsColumn`; read hash state only through the reader), `cde hash` recomputes them, a rescan reuses none, `cde migrate` writes no hash column, and `cde dupes` ignores them. `cde hash` and `cde dupes` log one line per such catalog. `cde update --desc` rewrites only the description of a `.cdex` and leaves every other column, hashes included, as they were; it refuses a `.cde`. The `.cdex` version is not bumped and old catalogs stay readable. Downgrade caveat: an older build ignores the bit and may compare its MurmurHash3 values with XxHash128 ones (missed duplicates, no false ones), and a `cde hash` by an older build drops the bit, so the next new build recomputes everything; run the new build's `cde hash` after any downgrade round trip.
 - **Partial hashing strategy**: Initially hashes first 64KB, promotes to full hash when duplicates detected
   - **Breaking change (issue #37)**: before the fix the partial hash covered the wrong block (the second block, or a mix) and read 2x the data. It is now exactly the first N bytes (whole file if shorter), read once, correct under short reads. New partial hashes carry `Flags.PartialHashV2` (bit 7). A partial hash WITHOUT that bit (an old catalog) is treated as "not hashed": `IsHashDone` is false for it, it is never compared or copied on rescan, and the next `cde hash` recomputes it. The `.cdex` version is not bumped and old catalogs stay readable. Full hashes are unchanged. Downgrade caveat: an older build does not know the bit, so it reads new-style partial hashes as ordinary partials and may compare them with old-algorithm partials (missed duplicates); do not run an older build over catalogs hashed by a newer one, or run `cde hash` again afterwards.
 
@@ -214,13 +213,13 @@ Located in `cdeLib/Infrastructure/`:
 - **Naming**: Derived from drive letter, volume name, and path
   - Example: `C-V3Win7-C__users.cdex` for `C:\users\`
   - Example: `UNC-toothless_c__users_.cdex` for `\\unc\toothless\c$\users`
-- **Loading**: All catalog files in the current directory or one level down are loaded (`GetColumnarFileList` for `.cdex`, `GetCacheFileList` for `.cde`)
+- **Loading**: All catalog files in the current directory or one level down are loaded (`CatalogFiles.FindCdex` for `.cdex`; `CatalogFiles.FindLegacy` only counts `.cde` files by name)
 - **Content**: Directory tree (or columns) with optional XxHash128 hashes
 - **Size**: Highly efficient - 500MB for 11 billion entries
 - **Format**:
   - `.cdex` - custom columnar binary, memory-mapped for zero-copy loads (not compressed)
   - `.cdex` header flags (int32 at offset 12): bit0 = hasHashes, bit1 = followJunctions (issue #66, the scan option, exposed as `ColumnarCatalogReader.FollowJunctions` / `CatalogInfoDto.FollowJunctions`), bit2 = the hash column is XxHash128 (issue #222; `ColumnarFormat.ComposeFlags` sets bit0 and bit2 together, `ParseHashKind` reads them back as `CatalogHashes.None`, `Legacy` or `XxHash128`). Absent bit = false, so older catalogs load unchanged. Version stays 1; older builds ignore the unknown bits. `.cde` cannot carry them (reads as false).
-  - `.cde` - MessagePack binary serialization by default (not compressed); FlatBuffers selectable in code
+  - `.cde` - legacy MessagePack binary serialization (not compressed), read only by `cde-migrate`
 - **Saving over a loaded catalog**: `ColumnarCatalogReader` maps the `.cdex` with delete-sharing, and `cde scan` and `cde hash` put the new file in place with `CatalogFile.Replace`, a POSIX-semantics rename on Windows. So the CLI can save a catalog that cde-tauri or cdeWin has loaded, and the app keeps reading its loaded copy until it reloads. Where the file system has no POSIX rename (SMB shares answer `ERROR_INVALID_PARAMETER`; FAT and exFAT are not tested), `Replace` falls back to `File.Move`, which fails while another program has the file mapped; `cde scan` then prints one `Could not save` line and exits 1. The cdeAppCore session swaps still release their own mapping and use `File.Move`.
 
 ## Common Operations
@@ -378,7 +377,7 @@ Standard .NET test runners (tests use NUnit, xUnit)
 
 - **Autofac** - Dependency injection
 - **SlimMessageBus** - Command/query and pub/sub messaging (in-memory)
-- **MessagePack** - Serialization for the legacy `.cde` tree format (current `.cdex` format uses a custom columnar layout)
+- **MessagePack** - `cdeMigrate` only, to read the legacy `.cde` tree format (`cdeLib` and the apps do not reference it)
 - **protobuf-net** - cdeWin user config file only (no longer a `.cde` protocol)
 - **Serilog** - Structured logging
 - **CommandLineParser** - CLI argument parsing
