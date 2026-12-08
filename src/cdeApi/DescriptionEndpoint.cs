@@ -10,7 +10,7 @@ namespace cdeApi;
 
 /// <summary>
 /// <c>PUT /catalogs/{id}/description</c>. Answers the updated <see cref="CatalogInfoDto"/>. Refusals carry the reason as
-/// the body: 400 too long, 404 unknown catalog, 409 a rescan/edit/load is running, 422 no file or a legacy <c>.cde</c>.
+/// the body: 400 too long, 404 unknown catalog, 409 a rescan/edit/load is running or the catalog file can no longer be read (reload), 422 no file or a legacy <c>.cde</c>.
 /// </summary>
 public static class DescriptionEndpoint
 {

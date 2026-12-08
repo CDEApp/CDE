@@ -33,6 +33,8 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
     private readonly long[] _len = new long[ColumnarFormat.ColumnCount];
 
     private readonly byte _trustedFlagsMask;
+    private readonly long _openedLength;
+    private readonly DateTime _openedLastWriteUtc;
 
     /// <summary>The path this catalog was opened from.</summary>
     public string FilePath { get; }
@@ -64,8 +66,20 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
     public ColumnarCatalogReader(string path)
     {
         FilePath = path;
-        _mmf = MemoryMappedFile.CreateFromFile(path, FileMode.Open, mapName: null,
-            capacity: 0, MemoryMappedFileAccess.Read);
+        // Delete-sharing lets cde scan or cde hash in another process replace the file while it is mapped here.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try
+        {
+            _openedLength = stream.Length;
+            _openedLastWriteUtc = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+            _mmf = MemoryMappedFile.CreateFromFile(stream, mapName: null, capacity: 0, MemoryMappedFileAccess.Read,
+                HandleInheritability.None, leaveOpen: false);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
         _view = _mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         _view.SafeMemoryMappedViewHandle.AcquirePointer(ref _base);
 
@@ -579,6 +593,24 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
 
     private static long ReadI64(ReadOnlySpan<byte> s, ref int p) { var v = BitConverter.ToInt64(s.Slice(p, 8)); p += 8; return v; }
     private static int ReadI32(ReadOnlySpan<byte> s, ref int p) { var v = BitConverter.ToInt32(s.Slice(p, 4)); p += 4; return v; }
+
+    /// <summary>
+    /// False when the file at <see cref="FilePath"/> is no longer the one this reader opened, as after another program
+    /// saved over it.
+    /// </summary>
+    public bool IsUnchangedOnDisk()
+    {
+        // Through a handle, like the open: a path that is a symbolic link then describes its target, not the link.
+        try
+        {
+            using var handle = File.OpenHandle(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return RandomAccess.GetLength(handle) == _openedLength && File.GetLastWriteTimeUtc(handle) == _openedLastWriteUtc;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     public void Dispose()
     {

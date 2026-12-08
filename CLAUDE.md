@@ -223,6 +223,7 @@ Located in `cdeLib/Infrastructure/`:
   - `.cdex` - custom columnar binary, memory-mapped for zero-copy loads (not compressed)
   - `.cdex` header flags (int32 at offset 12): bit0 = hasHashes, bit1 = followJunctions (issue #66, the scan option, exposed as `ColumnarCatalogReader.FollowJunctions` / `CatalogInfoDto.FollowJunctions`), bit2 = the hash column is XxHash128 (issue #222; `ColumnarFormat.ComposeFlags` sets bit0 and bit2 together, `ParseHashKind` reads them back as `CatalogHashes.None`, `Legacy` or `XxHash128`). Absent bit = false, so older catalogs load unchanged. Version stays 1; older builds ignore the unknown bits. `.cde` cannot carry them (reads as false).
   - `.cde` - MessagePack binary serialization by default (not compressed); FlatBuffers selectable in code
+- **Saving over a loaded catalog**: `ColumnarCatalogReader` maps the `.cdex` with delete-sharing, and `cde scan` and `cde hash` put the new file in place with `CatalogFile.Replace`, a POSIX-semantics rename on Windows. So the CLI can save a catalog that cde-tauri or cdeWin has loaded, and the app keeps reading its loaded copy until it reloads. Where the file system has no POSIX rename (SMB shares answer `ERROR_INVALID_PARAMETER`; FAT and exFAT are not tested), `Replace` falls back to `File.Move`, which fails while another program has the file mapped; `cde scan` then prints one `Could not save` line and exits 1. The cdeAppCore session swaps still release their own mapping and use `File.Move`.
 
 ## Common Operations
 

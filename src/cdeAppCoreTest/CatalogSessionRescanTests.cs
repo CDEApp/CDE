@@ -243,6 +243,43 @@ public class CatalogSessionRescanTests
     }
 
     [Test]
+    public async Task Rescan_keeps_hashes_another_program_saved_after_the_load()
+    {
+        var data = MakeData("d1", "same.txt");
+        var s = LoadCdex(ScanToCdex(data, "one.cdex"));
+        var hash = new Hash16(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 });
+        ScanToCdex(data, "one.cdex", tweak: re =>
+        {
+            foreach (var child in re.Children)
+            {
+                child.Hash = hash;
+                child.IsHashDone = true;
+            }
+        });
+
+        await s.RescanAsync(0);
+
+        var kids = s.GetChildren(new EntryRefDto(0, 0)).ToDictionary(c => c.Name);
+        using var lease = s.AcquireRead(0);
+        Assert.That(lease.Source.IsHashDone(kids["same.txt"].Ref.EntryIndex), Is.True);
+        Assert.That(lease.Source.HashOf(kids["same.txt"].Ref.EntryIndex), Is.EqualTo(hash));
+    }
+
+    [Test]
+    public async Task Rescan_replaces_an_old_catalog_file_that_can_no_longer_be_read()
+    {
+        var data = MakeData("d1", "a.txt");
+        var cdex = ScanToCdex(data, "one.cdex");
+        var s = LoadCdex(cdex);
+        File.Delete(cdex);
+        File.WriteAllText(cdex, "not a catalog");
+
+        await s.RescanAsync(0);
+
+        Assert.That(RootNames(s, 0), Is.EqualTo(new[] { "a.txt" }));
+    }
+
+    [Test]
     public async Task Rescan_of_an_unreachable_root_throws_and_changes_nothing()
     {
         var data = MakeData("d1", "a.txt");

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using cdeLib.Infrastructure;
 using Microsoft.Win32.SafeHandles;
 
 namespace cdeLib.Entities.Columnar;
@@ -34,7 +35,7 @@ public static partial class ColumnarFormat
         try
         {
             WriteTo(root, tempPath);
-            File.Move(tempPath, outPath, overwrite: true);
+            CatalogFile.Replace(tempPath, outPath);
         }
         catch
         {

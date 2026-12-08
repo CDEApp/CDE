@@ -48,10 +48,11 @@ public sealed partial class CatalogSession
             if (!slot.TryEnterRead(out var lease)) throw new InvalidOperationException($"Catalog {catalogId} is unavailable; reload.");
             using (lease)
             {
-                if (lease.Source is not ColumnarCatalogReader columnar)
+                if (lease.Source is not ColumnarCatalogReader)
                     throw new NotSupportedException("A legacy .cde catalog can't be edited here; migrate it to .cdex first.");
-                if (string.Equals(columnar.Description ?? "", description, StringComparison.Ordinal)) return;
-                ColumnarFormat.WriteWithDescription(columnar, description, tmp);
+                using var onDisk = OpenOnDisk(target);
+                if (string.Equals(onDisk.Description ?? "", description, StringComparison.Ordinal)) return;
+                ColumnarFormat.WriteWithDescription(onDisk, description, tmp);
             }
 
             ct.ThrowIfCancellationRequested();
@@ -60,6 +61,18 @@ public sealed partial class CatalogSession
         finally
         {
             TryDelete(tmp);
+        }
+    }
+
+    private static ColumnarCatalogReader OpenOnDisk(string target)
+    {
+        try
+        {
+            return new ColumnarCatalogReader(target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            throw new InvalidOperationException($"The catalog file {target} could not be read ({ex.Message}); reload the catalogs and try again.", ex);
         }
     }
 }

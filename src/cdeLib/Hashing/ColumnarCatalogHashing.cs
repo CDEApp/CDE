@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using cdeLib.Duplicates;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
+using cdeLib.Infrastructure;
 using cdeLib.Output;
 
 namespace cdeLib.Hashing;
@@ -19,7 +20,8 @@ namespace cdeLib.Hashing;
 public static class ColumnarCatalogHashing
 {
     /// <param name="duplication">The hashing engine (its progress and status callbacks are used as set).</param>
-    /// <param name="cdexFiles">The catalogs to hash; each is replaced by its hashed copy.</param>
+    /// <param name="cdexFiles">The catalogs to hash; each is replaced by its hashed copy. A catalog that another program
+    /// saved over during the run is not replaced, and fails as a save failure.</param>
     /// <param name="onSaving">Called with each catalog's path just before it is saved.</param>
     /// <param name="output">Receives a record for each file hashed in this run, with its new hash, once the catalog it is in
     /// has saved (#173); a catalog that fails to save writes none. Null writes none. Files whose usable hash was already in the catalog are not repeated.</param>
@@ -28,8 +30,8 @@ public static class ColumnarCatalogHashing
     /// catalog as it was, when it is cancelled before all the catalogs are written beside themselves. Once they are,
     /// they are moved into place and the run is no longer cancellable.</param>
     /// <param name="replace">Puts a hashed copy (first argument) in place of its catalog (second argument), whose
-    /// mapping this run has released. Null moves the file over the catalog. A host that keeps the catalog mapped
-    /// passes its own swap. An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> from it fails
+    /// mapping this run has released. Null is <see cref="CatalogFile.Replace(string, string)"/>. A host that keeps the
+    /// catalog mapped passes its own swap. An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> from it fails
     /// that catalog only.</param>
     /// <returns>How many files of the saved catalogs got a new usable hash. A file that was partially hashed and then
     /// fully hashed counts once, unlike <see cref="Duplication.FilesHashed"/>, which counts hash reads.</returns>
@@ -39,7 +41,7 @@ public static class ColumnarCatalogHashing
     {
         ArgumentNullException.ThrowIfNull(duplication);
         ArgumentNullException.ThrowIfNull(cdexFiles);
-        replace ??= static (staged, catalog) => File.Move(staged, catalog, overwrite: true);
+        replace ??= CatalogFile.Replace;
 
         var readers = new List<ColumnarCatalogReader>(cdexFiles.Count);
         long filesNewlyHashed = 0;
@@ -94,6 +96,9 @@ public static class ColumnarCatalogHashing
                 var saved = false;
                 try
                 {
+                    // A save between this check and the replace is still lost; closing that needs a lock across programs.
+                    if (!readers[c].IsUnchangedOnDisk())
+                        throw new IOException($"{file} changed on disk while hashing; run cde hash again");
                     readers[c].Dispose(); // release the mapping so the file can be replaced
                     replace(staged[c], file);
                     saved = true;
