@@ -149,7 +149,7 @@ public sealed partial class CatalogSession
         finally
         {
             reporter.End();
-            foreach (var file in files) TryDelete(file + ".tmp");
+            foreach (var file in files) TryDelete(CatalogFile.StagingPath(file));
         }
 
         return new HashResult { FilesHashed = filesHashed, FilesFailed = engine.FilesFailed };

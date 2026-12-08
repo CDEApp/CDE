@@ -43,8 +43,8 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
                 return;
             }
 
-            // Catalogs are stored in the zero-copy columnar .cdex format. Reuse hashes from an existing
-            // .cdex (reconstructed into a tree) when one is found for this scan path.
+            // Catalogs are stored in the zero-copy columnar .cdex format. Reuse the hashes and the description
+            // of an existing .cdex for this scan path; a description given to this scan replaces it below.
             var cdexName = re.ScanCatalogFileName();
             if (File.Exists(cdexName))
             {
@@ -52,6 +52,7 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
                 Console.WriteLine("Updating hashes on new scan from found cache file.");
                 using var reader = new ColumnarCatalogReader(cdexName);
                 ColumnarHashReuse.CopyHashes(reader, re);
+                re.Description = reader.Description;
             }
 
             re.SortAllChildrenByPath();

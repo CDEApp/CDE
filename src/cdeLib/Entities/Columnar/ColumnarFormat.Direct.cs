@@ -31,7 +31,7 @@ public static partial class ColumnarFormat
 
         // Write beside the target and move into place, so a failure part-way never destroys an
         // existing good catalog (it holds hashes that are expensive to recompute).
-        var tempPath = outPath + ".tmp";
+        var tempPath = CatalogFile.StagingPath(outPath);
         try
         {
             WriteTo(root, tempPath);

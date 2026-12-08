@@ -66,7 +66,7 @@ public static class ColumnarCatalogHashing
                     cancellationToken.ThrowIfCancellationRequested();
                     var file = cdexFiles[c];
                     onSaving?.Invoke(file);
-                    var tempPath = file + ".tmp";
+                    var tempPath = CatalogFile.StagingPath(file);
                     try
                     {
                         ColumnarFormat.WriteWithHashes(readers[c], updates.For(c), file, tempPath);

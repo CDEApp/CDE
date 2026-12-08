@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using cdeAppCore.Dtos;
 using cdeLib.Entities.Columnar;
+using cdeLib.Infrastructure;
 
 namespace cdeAppCore.Session;
 
@@ -41,7 +42,7 @@ public sealed partial class CatalogSession
     {
         var target = slot.SourcePath;
         if (string.IsNullOrEmpty(target)) throw new NoSourceFileException(catalogId);
-        var tmp = target + ".tmp";
+        var tmp = CatalogFile.StagingPath(target);
 
         try
         {
