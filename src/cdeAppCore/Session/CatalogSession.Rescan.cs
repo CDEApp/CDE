@@ -104,7 +104,7 @@ public sealed partial class CatalogSession
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(rootPath)) throw new RootNotAccessibleException(rootPath); // vanished mid-scan
 
-            if (!legacy) CarryHashesForwardFromDisk(target, tree);
+            if (!legacy) CarryHashesForwardFromDisk(target, tree, _logger);
             tree.SortAllChildrenByPath();
             tree.SetSummaryFields();
             tree.Description = description;
@@ -135,12 +135,20 @@ public sealed partial class CatalogSession
         }
     }
 
-    private static void CarryHashesForwardFromDisk(string target, RootEntry fresh)
+    // Carrying hashes forward only saves rehashing; an unreadable file on disk must not fail the rescan that replaces it.
+    private static void CarryHashesForwardFromDisk(string target, RootEntry fresh, Serilog.ILogger logger)
     {
         if (!File.Exists(target)) return;
-        using var onDisk = new ColumnarCatalogReader(target);
-        if (string.Equals(onDisk.RootPath, fresh.Path, StringComparison.OrdinalIgnoreCase))
-            ColumnarHashReuse.CopyHashes(onDisk, fresh);
+        try
+        {
+            using var onDisk = new ColumnarCatalogReader(target);
+            if (string.Equals(onDisk.RootPath, fresh.Path, StringComparison.OrdinalIgnoreCase))
+                ColumnarHashReuse.CopyHashes(onDisk, fresh);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            logger?.Warning(ex, "Rescan of {File}: the old catalog could not be read, so no hashes were carried forward", target);
+        }
     }
 
     /// <summary>

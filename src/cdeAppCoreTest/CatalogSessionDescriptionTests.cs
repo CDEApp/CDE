@@ -112,6 +112,17 @@ public class CatalogSessionDescriptionTests
     }
 
     [Test]
+    public async Task A_catalog_file_another_program_deleted_is_refused_with_a_reload_hint()
+    {
+        File.Delete(_cdex);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _session.SetDescriptionAsync(0, "edited"));
+
+        Assert.That(ex!.Message, Does.Contain("reload"));
+        Assert.That(File.Exists(_cdex + ".tmp"), Is.False);
+    }
+
+    [Test]
     public async Task An_empty_description_clears_it()
     {
         await _session.SetDescriptionAsync(0, "   ");

@@ -50,7 +50,7 @@ public sealed partial class CatalogSession
             {
                 if (lease.Source is not ColumnarCatalogReader)
                     throw new NotSupportedException("A legacy .cde catalog can't be edited here; migrate it to .cdex first.");
-                using var onDisk = new ColumnarCatalogReader(target);
+                using var onDisk = OpenOnDisk(target);
                 if (string.Equals(onDisk.Description ?? "", description, StringComparison.Ordinal)) return;
                 ColumnarFormat.WriteWithDescription(onDisk, description, tmp);
             }
@@ -61,6 +61,18 @@ public sealed partial class CatalogSession
         finally
         {
             TryDelete(tmp);
+        }
+    }
+
+    private static ColumnarCatalogReader OpenOnDisk(string target)
+    {
+        try
+        {
+            return new ColumnarCatalogReader(target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            throw new InvalidOperationException($"The catalog file {target} could not be read ({ex.Message}); reload the catalogs and try again.", ex);
         }
     }
 }

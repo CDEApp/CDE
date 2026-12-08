@@ -266,6 +266,20 @@ public class CatalogSessionRescanTests
     }
 
     [Test]
+    public async Task Rescan_replaces_an_old_catalog_file_that_can_no_longer_be_read()
+    {
+        var data = MakeData("d1", "a.txt");
+        var cdex = ScanToCdex(data, "one.cdex");
+        var s = LoadCdex(cdex);
+        File.Delete(cdex);
+        File.WriteAllText(cdex, "not a catalog");
+
+        await s.RescanAsync(0);
+
+        Assert.That(RootNames(s, 0), Is.EqualTo(new[] { "a.txt" }));
+    }
+
+    [Test]
     public async Task Rescan_of_an_unreachable_root_throws_and_changes_nothing()
     {
         var data = MakeData("d1", "a.txt");

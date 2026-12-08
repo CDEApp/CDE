@@ -600,8 +600,16 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
     /// </summary>
     public bool IsUnchangedOnDisk()
     {
-        var onDisk = new FileInfo(FilePath);
-        return onDisk.Exists && onDisk.Length == _openedLength && onDisk.LastWriteTimeUtc == _openedLastWriteUtc;
+        // Through a handle, like the open: a path that is a symbolic link then describes its target, not the link.
+        try
+        {
+            using var handle = File.OpenHandle(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return RandomAccess.GetLength(handle) == _openedLength && File.GetLastWriteTimeUtc(handle) == _openedLastWriteUtc;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     public void Dispose()
