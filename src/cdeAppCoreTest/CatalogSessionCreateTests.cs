@@ -463,9 +463,6 @@ public class CatalogSessionCreateTests
         public readonly ManualResetEventSlim Release = new();
         public bool Block;
 
-        public Task<List<RootEntry>> LoadRootEntriesAsync(string configPath, Action<int, int, string> progressCallback,
-            CancellationToken cancellationToken = default) => Task.FromResult(new List<RootEntry>());
-
         public IList<string> GetColumnarFiles(string configPath)
         {
             if (Block)

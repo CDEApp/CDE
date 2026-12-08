@@ -46,7 +46,7 @@ public static class SessionEndpoints
     /// <summary>
     /// <c>POST /session/reload</c>: reload catalogs, streaming load progress over SSE then a final <c>done</c>.
     /// Optional <c>?path=&lt;dir&gt;</c> loads .cdex catalogs from that folder (and one level down); otherwise
-    /// <see cref="ApiOptions.ConfigPath"/> is used. 409 while any job is queued or running, or a migration runs.
+    /// <see cref="ApiOptions.ConfigPath"/> is used. 409 while any job is queued or running.
     /// </summary>
     public static async Task ReloadAsync(HttpContext ctx, ICatalogSession session, ApiOptions options, JobRegistry jobs)
     {

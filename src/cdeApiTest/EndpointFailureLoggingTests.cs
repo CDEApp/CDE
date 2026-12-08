@@ -101,20 +101,4 @@ public class EndpointFailureLoggingTests
         Assert.That(_sink.Events, Is.Empty);
     }
 
-    [Test]
-    public async Task A_failed_migrate_is_logged_with_the_exception_and_still_sent_to_the_client()
-    {
-        var session = Substitute.For<ICatalogSession>();
-        session.LegacyCatalogs.Returns([new LegacyCatalogDto { Path = "a.cde", Writable = true }]);
-        session.MigrateLegacyCatalogsAsync(Arg.Any<IProgress<MigrateProgress>>(), Arg.Any<CancellationToken>())
-            .Returns<MigrateResult>(_ => throw _boom);
-        var (ctx, body) = TestCatalog.NewContext();
-
-        using var jobs = new JobRegistry(session);
-
-        await MigrateEndpoint.HandleAsync(ctx, session, jobs, _logger);
-
-        Assert.That(TestCatalog.Text(body), Does.Contain(MigrateEndpoint.Failed));
-        AssertLoggedWithException();
-    }
 }

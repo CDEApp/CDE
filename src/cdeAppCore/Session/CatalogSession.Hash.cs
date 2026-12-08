@@ -27,7 +27,7 @@ public sealed partial class CatalogSession
         List<CatalogSlot> slots;
         lock (_gate)
         {
-            if (_loading || _migrating) return HashBusy();
+            if (_loading) return HashBusy();
             slots = _slots;
         }
 
@@ -51,7 +51,7 @@ public sealed partial class CatalogSession
         List<CatalogSlot> slots;
         lock (_gate)
         {
-            if (_loading || _migrating) throw new HashRefusedException(HashBusy());
+            if (_loading) throw new HashRefusedException(HashBusy());
             slots = _slots;
         }
 
@@ -64,8 +64,7 @@ public sealed partial class CatalogSession
                 if (id < 0 || id >= slots.Count) throw new HashRefusedException(UnknownHashCatalog(id));
                 if (!slots[id].TryEnterRead(out var lease)) throw new HashRefusedException(HashUnavailable(id));
                 leases.Add(lease);
-                if (lease.Source is not ColumnarCatalogReader reader) throw new HashRefusedException(LegacyHashCatalog(id));
-                readers.Add(reader);
+                readers.Add(Reader(lease));
             }
 
             var preview = ColumnarCatalogHashing.Preview(readers, selection, cancellationToken);
@@ -89,7 +88,7 @@ public sealed partial class CatalogSession
         var slots = new CatalogSlot[ids.Length];
         lock (_gate)
         {
-            if (_loading || _migrating) throw new HashRefusedException(HashBusy());
+            if (_loading) throw new HashRefusedException(HashBusy());
             foreach (var id in ids)
             {
                 if (id < 0 || id >= _slots.Count) throw new HashRefusedException(UnknownHashCatalog(id));
@@ -142,7 +141,7 @@ public sealed partial class CatalogSession
                     {
                         reporter.Enter("swapping", file);
                         var i = indexOfFile[file];
-                        Swap(slots[i], ids[i], staged, file, legacy: false, pastLastCancelPoint);
+                        Swap(slots[i], ids[i], staged, file, pastLastCancelPoint);
                     }).ConfigureAwait(false);
             }
         }
@@ -184,13 +183,15 @@ public sealed partial class CatalogSession
         return null;
     }
 
+    // Every slot maps a .cdex, so its source is always a columnar reader.
+    private static ColumnarCatalogReader Reader(CatalogReadLease lease) => (ColumnarCatalogReader)lease.Source;
+
     private static JobError CheckHashable(int id, CatalogSlot slot)
     {
         if (!slot.TryEnterRead(out var lease)) return HashUnavailable(id);
         string rootPath;
         using (lease)
         {
-            if (lease.Source is not ColumnarCatalogReader) return LegacyHashCatalog(id);
             rootPath = lease.Source.RootPath;
         }
 
@@ -209,7 +210,7 @@ public sealed partial class CatalogSession
     private static JobError HashRefusal(string code, string message) => new() { Code = code, Message = message };
 
     private static JobError HashBusy() =>
-        HashRefusal(JobErrorCodes.Busy, "Catalogs are being loaded or migrated; try again when that finishes.");
+        HashRefusal(JobErrorCodes.Busy, "Catalogs are being loaded; try again when that finishes.");
 
     private static JobError UnknownHashCatalog(int id) => HashRefusal(JobErrorCodes.UnknownCatalog, $"No catalog {id}.");
 
@@ -218,9 +219,6 @@ public sealed partial class CatalogSession
 
     private static JobError HashUnavailable(int id) =>
         HashRefusal(JobErrorCodes.CatalogUnavailable, $"Catalog {id} is unavailable after a failed rescan; reload catalogs.");
-
-    private static JobError LegacyHashCatalog(int id) =>
-        HashRefusal(JobErrorCodes.LegacyCatalog, $"Catalog {id} is a legacy .cde catalog, which can't be hashed; migrate it to .cdex first.");
 
     private sealed class HashReporter(Duplication engine, IProgress<HashProgress> progress)
     {

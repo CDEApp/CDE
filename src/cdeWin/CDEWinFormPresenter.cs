@@ -127,6 +127,7 @@ public class CDEWinFormPresenter : Presenter<ICDEWinForm>, ICDEWinFormPresenter
         _clientForm.SetLoadingProgressValue(0);
         SetMemoryStatus();
 
+        var loaded = false;
         try
         {
             await _session.LoadAsync(_config.ConfigPath,
@@ -137,6 +138,7 @@ public class CDEWinFormPresenter : Presenter<ICDEWinForm>, ICDEWinFormPresenter
             SetMemoryStatus();
             Log.Information("Total load time was {ElapsedMs} msec", watch.ElapsedMilliseconds);
             _clientForm.SetSearchTimeStatus("");
+            loaded = true;
         }
         catch (OperationCanceledException)
         {
@@ -157,6 +159,15 @@ public class CDEWinFormPresenter : Presenter<ICDEWinForm>, ICDEWinFormPresenter
             _loadingCts?.Dispose();
             _loadingCts = null;
         }
+
+        if (loaded) ShowLegacyCatalogNotice();
+    }
+
+    // cdeWin no longer reads .cde files; tell the user how to convert the ones the load found (by name only).
+    private void ShowLegacyCatalogNotice()
+    {
+        var notice = LegacyCatalogNotice.Message(_session.LegacyCatalogs);
+        if (notice != null) _clientForm.MessageBox(notice);
     }
 
     private void OnLoadProgress(int current, int total, string message)
@@ -1039,6 +1050,7 @@ public class CDEWinFormPresenter : Presenter<ICDEWinForm>, ICDEWinFormPresenter
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Bug", "S3168:\"async\" methods should not return \"void\"", Justification = "Top-level UI event entry point (EventAction); entire body is guarded by try/catch.")]
     public async void ReloadCatalogs()
     {
+        var loaded = false;
         try
         {
             if (_isLoadingCatalogs) return;
@@ -1079,6 +1091,7 @@ public class CDEWinFormPresenter : Presenter<ICDEWinForm>, ICDEWinFormPresenter
             SetMemoryStatus();
             Log.Information("Reload time was {ElapsedMs} msec", watch.ElapsedMilliseconds);
             _clientForm.SetSearchTimeStatus("");
+            loaded = true;
         }
         catch (OperationCanceledException)
         {
@@ -1099,5 +1112,7 @@ public class CDEWinFormPresenter : Presenter<ICDEWinForm>, ICDEWinFormPresenter
             _loadingCts?.Dispose();
             _loadingCts = null;
         }
+
+        if (loaded) ShowLegacyCatalogNotice();
     }
 }

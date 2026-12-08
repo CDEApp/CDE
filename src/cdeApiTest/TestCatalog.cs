@@ -133,9 +133,6 @@ internal sealed class TestCatalog : IDisposable
 
     internal sealed class FolderLoader : ILoadCatalogService
     {
-        public Task<List<RootEntry>> LoadRootEntriesAsync(string configPath, Action<int, int, string> progressCallback,
-            CancellationToken cancellationToken = default) => Task.FromResult(new List<RootEntry>());
-
         public IList<string> GetColumnarFiles(string configPath) =>
             Directory.Exists(configPath) ? Directory.GetFiles(configPath, "*.cdex").OrderBy(f => f).ToList() : [];
     }
@@ -144,9 +141,6 @@ internal sealed class TestCatalog : IDisposable
     internal sealed class RecordingLoader(string cdex) : ILoadCatalogService
     {
         public List<string> RequestedPaths { get; } = [];
-
-        public Task<List<RootEntry>> LoadRootEntriesAsync(string configPath, Action<int, int, string> progressCallback,
-            CancellationToken cancellationToken = default) => Task.FromResult(new List<RootEntry>());
 
         public IList<string> GetColumnarFiles(string configPath)
         {

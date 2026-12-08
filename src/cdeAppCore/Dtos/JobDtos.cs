@@ -130,8 +130,6 @@ public static class JobErrorCodes
     /// <summary>The hash filter is not a valid query; the message is the one the search bar shows.</summary>
     public const string InvalidFilter = "invalid-filter";
 
-    /// <summary>A legacy <c>.cde</c> catalog cannot carry XxHash128 hashes; migrate it first.</summary>
-    public const string LegacyCatalog = "legacy-catalog";
     public const string HashFailed = "hash-failed";
 }
 

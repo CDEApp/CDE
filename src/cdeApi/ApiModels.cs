@@ -12,8 +12,8 @@ public sealed class CatalogsResponse
     public int CatalogsLoaded { get; set; }
     public long TotalEntries { get; set; }
     public long MemoryBytes { get; set; }
-    /// <summary>Legacy .cde catalogs the last load found and did not load; the UI offers to migrate them.</summary>
-    public IReadOnlyList<LegacyCatalogDto> LegacyCatalogs { get; set; } = [];
+    /// <summary>Full paths of the legacy .cde files the last load found (by name only, never opened); the UI tells the user to run cde-migrate.</summary>
+    public IReadOnlyList<string> LegacyCatalogs { get; set; } = [];
     /// <summary>AppConfig:Scan:StaleAfterDays as of this request (appsettings reloads apply); 0 means no stale marker.</summary>
     public int StaleAfterDays { get; set; }
     /// <summary>AppConfig:Scan:RescanStaleOnStartup as of this request.</summary>

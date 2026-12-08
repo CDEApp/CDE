@@ -421,32 +421,6 @@ public class CatalogSessionHashTests
     }
 
     [Test]
-    public async Task A_legacy_cde_catalog_is_refused()
-    {
-        var data = MakeData("d", ("a.bin", 3000), ("b.bin", 3000));
-        var cde = Path.Combine(_cat, "legacy.cde");
-        File.WriteAllBytes(cde, [1, 2, 3]);
-        var tree = new RootEntry();
-        tree.PopulateRoot(data);
-        tree.SortAllChildrenByPath();
-        tree.SetSummaryFields();
-        tree.ActualFileName = cde;
-        var loader = Substitute.For<ILoadCatalogService>();
-        loader.GetColumnarFiles(Arg.Any<string>()).Returns(new List<string>());
-        loader.LoadRootEntriesAsync(Arg.Any<string>(), Arg.Any<Action<int, int, string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new List<RootEntry> { tree }));
-        _session = new CatalogSession(loader, Substitute.For<Serilog.ILogger>());
-        await _session.LoadAsync("config");
-
-        Assert.That(_session.PreflightHash([0], null).Code, Is.EqualTo(JobErrorCodes.LegacyCatalog));
-        var fromRun = await Refused(() => _session.HashAsync([0], null));
-        Assert.That(fromRun.Error.Code, Is.EqualTo(JobErrorCodes.LegacyCatalog));
-        var fromPreview = Assert.Throws<HashRefusedException>(() => _session.PreviewHash([0], null));
-        Assert.That(fromPreview.Error.Code, Is.EqualTo(JobErrorCodes.LegacyCatalog));
-        Assert.That(File.ReadAllBytes(cde), Is.EqualTo(new byte[] { 1, 2, 3 }));
-    }
-
-    [Test]
     public async Task The_first_pass_size_comes_from_the_hashing_config_current_at_the_run()
     {
         var cdex = ScanToCdex(MakeData("d", ("a.bin", 3000), ("b.bin", 3000)), "one.cdex");

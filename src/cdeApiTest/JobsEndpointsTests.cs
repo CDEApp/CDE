@@ -195,7 +195,6 @@ public class JobsEndpointsTests
         await TestCatalog.WaitForJob(_jobs, 1, j => j.IsTerminal);
         Directory.Delete(_data[1], true);
         await AssertRefused(Hash([0, 1]), 422, JobErrorCodes.RootNotAccessible);
-        Assert.That(JobsEndpoints.StatusFor(JobErrorCodes.LegacyCatalog), Is.EqualTo(422));
         Assert.That(_jobs.GetJobs().Select(j => j.Kind), Is.All.EqualTo(JobKind.Rescan));
     }
 
