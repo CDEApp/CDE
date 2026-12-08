@@ -1,3 +1,7 @@
 # The release scripts that bash runs must keep LF line endings, also in a Windows checkout with autocrlf on
 # (bash fails on a carriage return at the end of a line).
 .github/scripts/*.sh text eol=lf
+
+# Legacy migration reference fixtures (#234) are byte-exact; never normalise line endings.
+src/testdata/legacy/*.cde binary
+src/testdata/legacy/*.cdex binary
