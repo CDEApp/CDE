@@ -89,6 +89,29 @@ public class CatalogSessionDescriptionTests
     }
 
     [Test]
+    public async Task Keeps_a_catalog_another_program_saved_after_the_load()
+    {
+        var data = Path.Combine(_dir, "data");
+        File.WriteAllText(Path.Combine(data, "c.txt"), "ccc");
+        var re = new RootEntry();
+        re.PopulateRoot(data, followJunctions: true);
+        re.SortAllChildrenByPath();
+        re.SetSummaryFields();
+        re.Description = "first";
+        re.ActualFileName = _cdex;
+        ColumnarFormat.Write(re, _cdex);
+
+        await _session.SetDescriptionAsync(0, "edited");
+
+        Assert.That(_session.GetChildren(new EntryRefDto(0, 0)).Select(c => c.Name), Does.Contain("c.txt"));
+        _session.Dispose();
+        using var after = new ColumnarCatalogReader(_cdex);
+        Assert.That(after.Description, Is.EqualTo("edited"));
+        Assert.That(Enumerable.Range(1, after.Count - 1).Select(after.Name), Does.Contain("c.txt"),
+            "the entries the other program saved are kept");
+    }
+
+    [Test]
     public async Task An_empty_description_clears_it()
     {
         await _session.SetDescriptionAsync(0, "   ");

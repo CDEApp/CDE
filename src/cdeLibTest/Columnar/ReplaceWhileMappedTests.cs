@@ -99,6 +99,43 @@ public class ReplaceWhileMappedTests
     }
 
     [Test]
+    public async Task Hashing_does_not_save_over_a_catalog_another_program_replaced_during_the_run()
+    {
+        Put("one.bin", 4096);
+        Put("two.bin", 4096);
+        var cdex = Scan();
+        var otherData = Path.Combine(_dir, "other");
+        Directory.CreateDirectory(otherData);
+        File.WriteAllBytes(Path.Combine(otherData, "x.bin"), new byte[4096]);
+        File.WriteAllBytes(Path.Combine(otherData, "y.bin"), new byte[4096]);
+        var otherRoot = new RootEntry(Config());
+        otherRoot.PopulateRoot(otherData);
+        var other = Path.Combine(_dir, "other.cdex");
+        ColumnarFormat.Write(otherRoot, other);
+        var duplication = new Duplication(Substitute.For<ILogger>(), Config(), Substitute.For<IApplicationDiagnostics>(),
+            new OperationCancellation());
+
+        var ex = await Assert.ThrowsAsync<HashFailedException>(() => ColumnarCatalogHashing.HashAndSave(duplication,
+            new List<string> { cdex, other }, file =>
+            {
+                if (file != cdex) return;
+                Put("three.bin");
+                Scan();
+            }));
+
+        Assert.That(ex!.Message, Does.Contain("changed on disk while hashing"));
+        using (var onDisk = new ColumnarCatalogReader(cdex))
+        {
+            Assert.That(Names(onDisk), Is.EqualTo(new[] { "one.bin", "three.bin", "two.bin" }), "the other program's save is kept");
+            Assert.That(FlagsOf(onDisk, "one.bin") & EFlags.HashDone, Is.EqualTo(EFlags.None));
+        }
+
+        using (var saved = new ColumnarCatalogReader(other))
+            Assert.That(FlagsOf(saved, "x.bin") & EFlags.HashDone, Is.EqualTo(EFlags.HashDone), "the other catalog still saves");
+        Assert.That(Directory.GetFiles(_dir, "*.tmp"), Is.Empty);
+    }
+
+    [Test]
     [Platform("Win")]
     public void A_catalog_held_without_delete_sharing_fails_the_save_and_is_left_as_it_was()
     {
