@@ -89,9 +89,15 @@ public class MigrateOptions
         HelpText = "Specific .cde file to convert. If omitted, converts every catalog in the current " +
                    "directory and one level down, writing a .cdex beside each.")]
     public string Path { get; [UsedImplicitly] set; }
+
+    [Option("dry-run", HelpText = "Check each catalog but write and rename nothing.")]
+    public bool DryRun { get; [UsedImplicitly] set; }
+
+    [Option("json", HelpText = "Print one JSON line per catalog, then a summary line.")]
+    public bool Json { get; [UsedImplicitly] set; }
 }
 
-[Verb("hash", HelpText = "Hash all catalogs in current directory, or one catalog")]
+[Verb("hash",HelpText = "Hash all catalogs in current directory, or one catalog")]
 public class HashOptions : MachineOutputOptions
 {
     [Value(0, Required = false,

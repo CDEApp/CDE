@@ -40,24 +40,31 @@ public sealed class CdeApp(
     /// <param name="catalogPath">The one .cdex catalog to hash, or null for every catalog found.</param>
     /// <param name="output">Receives a record per file hashed (<c>--json</c> / <c>--csv</c>), or null.</param>
     /// <param name="selection">Which files to hash; null hashes every file with a repeated size.</param>
-    public Task HashCatalogAsync(string catalogPath = null, IRecordWriter output = null, HashSelection selection = null) =>
-        messageBus.Send(new HashCatalogCommand
+    public async Task<int> HashCatalogAsync(string catalogPath = null, IRecordWriter output = null, HashSelection selection = null)
+    {
+        await messageBus.Send(new HashCatalogCommand
         {
             CatalogPath = catalogPath,
             Output = output,
             Selection = selection ?? HashSelection.All,
-        }, cancellationToken: cancellation.Token);
+        }, cancellationToken: cancellation.Token).ConfigureAwait(false);
+        return 0;
+    }
 
     /// <param name="output">Receives a record per duplicate file (<c>--json</c> / <c>--csv</c>); null prints their paths.</param>
-    public Task FindDupesAsync(IRecordWriter output = null) =>
-        messageBus.Send(new FindDuplicatesCommand { Output = output }, cancellationToken: cancellation.Token);
+    public async Task<int> FindDupesAsync(IRecordWriter output = null)
+    {
+        await messageBus.Send(new FindDuplicatesCommand { Output = output }, cancellationToken: cancellation.Token).ConfigureAwait(false);
+        return 0;
+    }
 
-    public async Task UpdateAsync(UpdateOptions opts)
+    public async Task<int> UpdateAsync(UpdateOptions opts)
     {
         try
         {
             await messageBus.Send(new UpdateCommand { FileName = opts.FileName, Description = opts.Description }, cancellationToken: cancellation.Token)
                 .ConfigureAwait(false);
+            return 0;
         }
         catch (Exception ex) when (ex is IOException and not FileNotFoundException or UnauthorizedAccessException)
         {
@@ -76,7 +83,7 @@ public sealed class CdeApp(
     /// <paramref name="value"/> is an Everything-style query (see <see cref="EverythingQuery"/>), parsed first too.
     /// With an <paramref name="output"/> each match goes to it as a record (<c>--json</c> / <c>--csv</c>) instead of a console line.
     /// </summary>
-    public void RunFind(string value, string param, string template = null, IEnumerable<string> filters = null,
+    public int RunFind(string value, string param, string template = null, IEnumerable<string> filters = null,
         bool everything = false, IRecordWriter output = null)
     {
         findService.Output = output;
@@ -90,7 +97,7 @@ public sealed class CdeApp(
         if (cdex.Count == 0)
         {
             findService.Find(value, param, repository.LoadCurrentDirCache());
-            return;
+            return 0;
         }
 
         var readers = new List<ColumnarCatalogReader>(cdex.Count);
@@ -109,6 +116,7 @@ public sealed class CdeApp(
             }
 
             findService.FindColumnar(value, param, readers);
+            return 0;
         }
         finally
         {
