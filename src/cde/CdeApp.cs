@@ -9,7 +9,6 @@ using cde.ScanProgress;
 using cdeLib;
 using cdeLib.Catalog;
 using cdeLib.Duplicates;
-using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
 using cdeLib.Hashing;
 using cdeLib.Output;
@@ -23,14 +22,18 @@ namespace cde;
 /// <summary>
 /// Hosts the cde command implementations with their dependencies injected, keeping the logic free of
 /// service-locator lookups and unit-testable in isolation. <see cref="Program"/> resolves a single
-/// instance and dispatches parsed CLI verbs to it.
+/// instance and dispatches parsed CLI verbs to it. The commands that work on catalogs return the process
+/// exit code. None of them opens a legacy <c>.cde</c> catalog (issue #234); they count those by file name
+/// and point at <c>cde-migrate</c> (see <see cref="LegacyNotice"/>).
 /// </summary>
 public sealed class CdeApp(
     IFindService findService,
-    ICatalogRepository repository,
     IMessageBus messageBus,
     OperationCancellation cancellation)
 {
+    private const int ExitOk = 0;
+    private const int ExitNothingToProcess = 1;
+
     // ---- catalog commands (routed through the message bus) ----
 
     public Task CreateCacheAsync(ScanOptions opts) =>
@@ -40,24 +43,44 @@ public sealed class CdeApp(
     /// <param name="catalogPath">The one .cdex catalog to hash, or null for every catalog found.</param>
     /// <param name="output">Receives a record per file hashed (<c>--json</c> / <c>--csv</c>), or null.</param>
     /// <param name="selection">Which files to hash; null hashes every file with a repeated size.</param>
-    public Task HashCatalogAsync(string catalogPath = null, IRecordWriter output = null, HashSelection selection = null) =>
-        messageBus.Send(new HashCatalogCommand
+    public async Task<int> HashCatalogAsync(string catalogPath = null, IRecordWriter output = null, HashSelection selection = null)
+    {
+        if (string.IsNullOrWhiteSpace(catalogPath))
+        {
+            if (!AnyCdexAfterNotice()) return ExitNothingToProcess;
+        }
+        else if (CatalogFiles.IsLegacy(catalogPath))
+        {
+            return RefuseLegacy(catalogPath);
+        }
+
+        await messageBus.Send(new HashCatalogCommand
         {
             CatalogPath = catalogPath,
             Output = output,
             Selection = selection ?? HashSelection.All,
-        }, cancellationToken: cancellation.Token);
+        }, cancellationToken: cancellation.Token).ConfigureAwait(false);
+        return ExitOk;
+    }
 
     /// <param name="output">Receives a record per duplicate file (<c>--json</c> / <c>--csv</c>); null prints their paths.</param>
-    public Task FindDupesAsync(IRecordWriter output = null) =>
-        messageBus.Send(new FindDuplicatesCommand { Output = output }, cancellationToken: cancellation.Token);
-
-    public async Task UpdateAsync(UpdateOptions opts)
+    public async Task<int> FindDupesAsync(IRecordWriter output = null)
     {
+        if (!AnyCdexAfterNotice()) return ExitNothingToProcess;
+
+        await messageBus.Send(new FindDuplicatesCommand { Output = output }, cancellationToken: cancellation.Token).ConfigureAwait(false);
+        return ExitOk;
+    }
+
+    public async Task<int> UpdateAsync(UpdateOptions opts)
+    {
+        if (CatalogFiles.IsLegacy(opts.FileName)) return RefuseLegacy(opts.FileName);
+
         try
         {
             await messageBus.Send(new UpdateCommand { FileName = opts.FileName, Description = opts.Description }, cancellationToken: cancellation.Token)
                 .ConfigureAwait(false);
+            return ExitOk;
         }
         catch (Exception ex) when (ex is IOException and not FileNotFoundException or UnauthorizedAccessException)
         {
@@ -68,15 +91,15 @@ public sealed class CdeApp(
     // ---- find ----
 
     /// <summary>
-    /// Run a find, preferring the zero-copy columnar format: if any <c>.cdex</c> catalogs exist in the
-    /// current dir (or one level down) they are searched over their memory maps with no managed catalog
-    /// load; otherwise we fall back to loading the MessagePack <c>.cde</c> trees. A <paramref name="template"/>
-    /// (see <see cref="MatchTemplate"/>) and any <paramref name="filters"/> (see <see cref="MatchFilter"/>) are
-    /// parsed first, so a bad one fails before any catalog is opened. With <paramref name="everything"/> the
-    /// <paramref name="value"/> is an Everything-style query (see <see cref="EverythingQuery"/>), parsed first too.
-    /// With an <paramref name="output"/> each match goes to it as a record (<c>--json</c> / <c>--csv</c>) instead of a console line.
+    /// Run a find over the <c>.cdex</c> catalogs in the current dir (or one level down), searched over their memory
+    /// maps with no managed catalog load. Returns 1 when there are only legacy <c>.cde</c> catalogs, else 0. A
+    /// <paramref name="template"/> (see <see cref="MatchTemplate"/>) and any <paramref name="filters"/> (see
+    /// <see cref="MatchFilter"/>) are parsed first, so a bad one fails before any catalog is opened. With
+    /// <paramref name="everything"/> the <paramref name="value"/> is an Everything-style query (see
+    /// <see cref="EverythingQuery"/>), parsed first too. With an <paramref name="output"/> each match goes to it as a
+    /// record (<c>--json</c> / <c>--csv</c>) instead of a console line.
     /// </summary>
-    public void RunFind(string value, string param, string template = null, IEnumerable<string> filters = null,
+    public int RunFind(string value, string param, string template = null, IEnumerable<string> filters = null,
         bool everything = false, IRecordWriter output = null)
     {
         findService.Output = output;
@@ -86,66 +109,85 @@ public sealed class CdeApp(
         findService.EverythingMode = everything;
         if (everything) EverythingQuery.Parse(value);
 
-        var cdex = repository.GetColumnarFileList(["./"]);
-        if (cdex.Count == 0)
-        {
-            findService.Find(value, param, repository.LoadCurrentDirCache());
-            return;
-        }
+        var cdex = CatalogsWithNotice(out var legacy);
+        if (cdex.Count == 0 && legacy > 0) return ExitNothingToProcess;
 
-        var readers = new List<ColumnarCatalogReader>(cdex.Count);
+        var readers = OpenReaders(cdex);
         try
         {
-            foreach (var file in cdex)
-            {
-                try
-                {
-                    readers.Add(new ColumnarCatalogReader(file));
-                }
-                catch (Exception ex)
-                {
-                    Log.Logger.Warning(ex, "Skipping unreadable .cdex {File}", file);
-                }
-            }
-
             findService.FindColumnar(value, param, readers);
+            return ExitOk;
         }
         finally
         {
-            foreach (var reader in readers) reader.Dispose();
+            DisposeAll(readers);
         }
     }
 
     // repl = read-eval-print-loop
-    public void FindRepl(string paramString, string firstPattern)
+    public int FindRepl(string paramString, string firstPattern)
     {
-        var rootEntries = repository.LoadCurrentDirCache();
+        var cdex = CatalogsWithNotice(out var legacy);
+        if (cdex.Count == 0 && legacy > 0) return ExitNothingToProcess;
 
-        if (!string.IsNullOrEmpty(firstPattern))
-            findService.Find(firstPattern, paramString, rootEntries);
-
-        Console.WriteLine("Issue --help for available params");
-
-        while (true)
+        var readers = OpenReaders(cdex);
+        try
         {
-            cancellation.Reset(); // fresh token each prompt so a break during the previous search doesn't carry over.
-            Console.Write("Enter string to search <nothing exits>: ");
-            var pattern = Console.ReadLine();
-            if (string.IsNullOrEmpty(pattern))
+            if (!string.IsNullOrEmpty(firstPattern))
+                findService.FindColumnar(firstPattern, paramString, readers);
+
+            Console.WriteLine("Issue --help for available params");
+
+            while (true)
             {
-                Console.WriteLine("Exiting...");
-                break;
+                cancellation.Reset(); // fresh token each prompt so a break during the previous search doesn't carry over.
+                Console.Write("Enter string to search <nothing exits>: ");
+                var pattern = Console.ReadLine();
+                if (string.IsNullOrEmpty(pattern))
+                {
+                    Console.WriteLine("Exiting...");
+                    break;
+                }
+
+                if (pattern.StartsWith("--", StringComparison.CurrentCulture))
+                {
+                    HandleReplCommand(pattern[2..]);
+                }
+                else
+                {
+                    findService.FindColumnar(pattern, paramString, readers);
+                }
             }
 
-            if (pattern.StartsWith("--", StringComparison.CurrentCulture))
+            return ExitOk;
+        }
+        finally
+        {
+            DisposeAll(readers);
+        }
+    }
+
+    private static List<ColumnarCatalogReader> OpenReaders(IList<string> files)
+    {
+        var readers = new List<ColumnarCatalogReader>(files.Count);
+        foreach (var file in files)
+        {
+            try
             {
-                HandleReplCommand(pattern[2..]);
+                readers.Add(new ColumnarCatalogReader(file));
             }
-            else
+            catch (Exception ex)
             {
-                findService.Find(pattern, paramString, rootEntries);
+                Log.Logger.Warning(ex, "Skipping unreadable .cdex {File}", file);
             }
         }
+
+        return readers;
+    }
+
+    private static void DisposeAll(List<ColumnarCatalogReader> readers)
+    {
+        foreach (var reader in readers) reader.Dispose();
     }
 
     private void HandleReplCommand(string command)
@@ -174,70 +216,41 @@ public sealed class CdeApp(
         }
     }
 
+    // ---- legacy .cde catalogs ----
+
+    /// <summary>The one line printed when legacy <c>.cde</c> catalogs are found, by file name only.</summary>
+    public static string LegacyNotice(int count) => string.Create(CultureInfo.InvariantCulture,
+        $"{count} legacy .cde {(count == 1 ? "catalog" : "catalogs")} found; run cde-migrate to convert them");
+
+    /// <summary>The .cdex catalogs here, after a <see cref="LegacyNotice"/> on stderr when any legacy .cde is here too.</summary>
+    private static IList<string> CatalogsWithNotice(out int legacy)
+    {
+        legacy = CatalogFiles.FindLegacy(["./"]).Count;
+        if (legacy > 0) Console.Error.WriteLine(LegacyNotice(legacy));
+        return CatalogFiles.FindCdex(["./"]);
+    }
+
+    /// <summary>False, after the notice, when only legacy catalogs are here. With none at all the command runs and says so itself.</summary>
+    private static bool AnyCdexAfterNotice()
+    {
+        var cdex = CatalogsWithNotice(out var legacy);
+        return cdex.Count > 0 || legacy == 0;
+    }
+
+    private static int RefuseLegacy(string path)
+    {
+        Console.Error.WriteLine($"{path} is a legacy .cde catalog; run cde-migrate to convert it first");
+        return ExitNothingToProcess;
+    }
+
     // ---- migrate ----
 
     /// <summary>
-    /// One-way migration of MessagePack .cde catalogs to the zero-copy columnar .cdex format. With a
-    /// path argument, converts that file; otherwise converts every catalog discovered in the current
-    /// directory and one level down, writing a .cdex beside each source and renaming the source to
-    /// .cde.migrated. A .cde that already has a .cdex is skipped (see <see cref="CatalogMigrator"/>).
+    /// <c>cde migrate</c> hands over to the frozen <c>cde-migrate</c> tool that sits beside this executable, so no
+    /// legacy reader is loaded in <c>cde</c>. Returns the tool's exit code.
     /// </summary>
-    public void Migrate(MigrateOptions opts)
-    {
-        List<string> files;
-        if (!string.IsNullOrWhiteSpace(opts.Path))
-        {
-            if (!File.Exists(opts.Path))
-            {
-                Console.WriteLine($"File not found: {opts.Path}");
-                return;
-            }
-            files = [opts.Path];
-        }
-        else
-        {
-            files = repository.GetCacheFileList(["./"]).ToList();
-        }
-
-        if (files.Count == 0)
-        {
-            Console.WriteLine("No .cde catalogs found to migrate.");
-            return;
-        }
-
-        var migrator = new CatalogMigrator(repository);
-        var converted = 0;
-        foreach (var file in files)
-        {
-            if (MigrateOne(migrator, file)) converted++;
-        }
-
-        Console.WriteLine(string.Create(CultureInfo.CurrentCulture,
-            $"Migrated {converted} of {files.Count} catalog(s) to .cdex."));
-    }
-
-    private static bool MigrateOne(CatalogMigrator migrator, string file)
-    {
-        var srcLen = new FileInfo(file).Length;
-        var result = migrator.Migrate(file);
-        switch (result.Outcome)
-        {
-            case MigrationOutcome.Skipped:
-                Console.WriteLine($"  skip ({result.Message}): {file}");
-                return false;
-            case MigrationOutcome.Failed:
-                Console.WriteLine($"  error migrating {file}: {result.Message}");
-                return false;
-        }
-
-        var dstLen = new FileInfo(result.TargetPath).Length;
-        Console.WriteLine(string.Create(CultureInfo.CurrentCulture,
-            $"  {Path.GetFileName(file)} ({srcLen:N0} B) -> {Path.GetFileName(result.TargetPath)} " +
-            $"({dstLen:N0} B, {result.Entries:N0} entries)"));
-        if (result.Outcome == MigrationOutcome.MigratedNotRenamed)
-            Console.WriteLine($"  warning: {Path.GetFileName(file)} {result.Message}");
-        return true;
-    }
+    public static int Migrate(MigrateOptions opts) =>
+        MigrateLauncher.Run(MigrateLauncher.ToolPath(AppContext.BaseDirectory), MigrateLauncher.ArgumentsFor(opts), Console.Error);
 
     // ---- repl / inspection ----
 
@@ -281,20 +294,5 @@ public sealed class CdeApp(
         Console.WriteLine("  A-f - move forward word");
         Console.WriteLine("  A-d - delete word forward");
         Console.WriteLine("  A-Backspace - delete word backward");
-    }
-
-    public void PrintPathsHaveHash()
-    {
-        var rootEntries = repository.LoadCurrentDirCache();
-        foreach (var pairDirEntry in EntryHelper.GetPairDirEntries(rootEntries))
-        {
-            var hash = pairDirEntry.ChildDE.IsHashDone ? "#" : " ";
-            var bang = pairDirEntry.PathProblem ? "!" : " ";
-            Console.WriteLine($"{hash}{bang}{pairDirEntry.FullPath}");
-            if (cancellation.IsCancellationRequested)
-            {
-                break;
-            }
-        }
     }
 }

@@ -105,15 +105,15 @@ public class EverythingCommandProcessTests
     }
 
     [Test]
-    public async Task Legacy_cde_catalog_works_too()
+    public async Task Legacy_cde_catalog_is_not_searched_and_the_notice_is_printed()
     {
         await WriteCde();
 
         var result = Run("everything", "folder:report");
 
-        Assert.That(result.Exit, Is.EqualTo(0), result.Err);
-        Assert.That(Names(result.Out), Is.EqualTo(new[] { "reports" }));
-        Assert.That(Names(Run("everything", "path:docs report").Out), Is.EqualTo(new[] { "report-2024.txt" }));
+        Assert.That(result.Exit, Is.EqualTo(1));
+        Assert.That(result.Out, Is.Empty);
+        Assert.That(result.Err, Does.Contain("1 legacy .cde catalog found; run cde-migrate to convert them"));
     }
 
     [Test]

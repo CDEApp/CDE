@@ -82,16 +82,22 @@ public class ReplFindOptions
 }
 
 [Verb("migrate",
-    HelpText = "Convert MessagePack .cde catalogs to the zero-copy columnar .cdex format (one-way).")]
+    HelpText = "Convert legacy .cde catalogs to the columnar .cdex format (one-way). Runs the cde-migrate tool beside cde.")]
 public class MigrateOptions
 {
     [Value(0, Required = false,
         HelpText = "Specific .cde file to convert. If omitted, converts every catalog in the current " +
                    "directory and one level down, writing a .cdex beside each.")]
     public string Path { get; [UsedImplicitly] set; }
+
+    [Option("dry-run", HelpText = "Check each catalog but write and rename nothing.")]
+    public bool DryRun { get; [UsedImplicitly] set; }
+
+    [Option("json", HelpText = "Print one JSON line per catalog, then a summary line.")]
+    public bool Json { get; [UsedImplicitly] set; }
 }
 
-[Verb("hash", HelpText = "Hash all catalogs in current directory, or one catalog")]
+[Verb("hash",HelpText = "Hash all catalogs in current directory, or one catalog")]
 public class HashOptions : MachineOutputOptions
 {
     [Value(0, Required = false,
@@ -112,9 +118,6 @@ public class HashOptions : MachineOutputOptions
 
 [Verb("dupes", HelpText = "List all duplicate files (that already have hash computed")]
 public class DupesOptions : MachineOutputOptions;
-
-[Verb("treedump1")]
-public class TreeDumpOptions;
 
 [Verb("repl", HelpText = "Start repl console. Enter readline mode")]
 public class ReplOptions;
