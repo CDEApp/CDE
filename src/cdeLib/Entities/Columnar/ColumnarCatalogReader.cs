@@ -33,6 +33,8 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
     private readonly long[] _len = new long[ColumnarFormat.ColumnCount];
 
     private readonly byte _trustedFlagsMask;
+    private readonly long _openedLength;
+    private readonly DateTime _openedLastWriteUtc;
 
     /// <summary>The path this catalog was opened from.</summary>
     public string FilePath { get; }
@@ -68,6 +70,8 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         try
         {
+            _openedLength = stream.Length;
+            _openedLastWriteUtc = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
             _mmf = MemoryMappedFile.CreateFromFile(stream, mapName: null, capacity: 0, MemoryMappedFileAccess.Read,
                 HandleInheritability.None, leaveOpen: false);
         }
@@ -589,6 +593,16 @@ public sealed unsafe class ColumnarCatalogReader : IEntrySource, IDisposable
 
     private static long ReadI64(ReadOnlySpan<byte> s, ref int p) { var v = BitConverter.ToInt64(s.Slice(p, 8)); p += 8; return v; }
     private static int ReadI32(ReadOnlySpan<byte> s, ref int p) { var v = BitConverter.ToInt32(s.Slice(p, 4)); p += 4; return v; }
+
+    /// <summary>
+    /// False when the file at <see cref="FilePath"/> is no longer the one this reader opened, as after another program
+    /// saved over it.
+    /// </summary>
+    public bool IsUnchangedOnDisk()
+    {
+        var onDisk = new FileInfo(FilePath);
+        return onDisk.Exists && onDisk.Length == _openedLength && onDisk.LastWriteTimeUtc == _openedLastWriteUtc;
+    }
 
     public void Dispose()
     {

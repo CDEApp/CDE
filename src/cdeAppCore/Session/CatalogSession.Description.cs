@@ -48,10 +48,11 @@ public sealed partial class CatalogSession
             if (!slot.TryEnterRead(out var lease)) throw new InvalidOperationException($"Catalog {catalogId} is unavailable; reload.");
             using (lease)
             {
-                if (lease.Source is not ColumnarCatalogReader columnar)
+                if (lease.Source is not ColumnarCatalogReader)
                     throw new NotSupportedException("A legacy .cde catalog can't be edited here; migrate it to .cdex first.");
-                if (string.Equals(columnar.Description ?? "", description, StringComparison.Ordinal)) return;
-                ColumnarFormat.WriteWithDescription(columnar, description, tmp);
+                using var onDisk = new ColumnarCatalogReader(target);
+                if (string.Equals(onDisk.Description ?? "", description, StringComparison.Ordinal)) return;
+                ColumnarFormat.WriteWithDescription(onDisk, description, tmp);
             }
 
             ct.ThrowIfCancellationRequested();

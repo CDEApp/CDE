@@ -104,7 +104,7 @@ public sealed partial class CatalogSession
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(rootPath)) throw new RootNotAccessibleException(rootPath); // vanished mid-scan
 
-            CarryHashesForward(slot, tree);
+            if (!legacy) CarryHashesForwardFromDisk(target, tree);
             tree.SortAllChildrenByPath();
             tree.SetSummaryFields();
             tree.Description = description;
@@ -135,12 +135,12 @@ public sealed partial class CatalogSession
         }
     }
 
-    // Hash reuse reads the old catalog under a read lock (the swap cannot run while we use its mapping).
-    private static void CarryHashesForward(CatalogSlot slot, RootEntry fresh)
+    private static void CarryHashesForwardFromDisk(string target, RootEntry fresh)
     {
-        using var lease = slot.EnterRead();
-        if (!string.Equals(lease.Source.RootPath, fresh.Path, StringComparison.OrdinalIgnoreCase)) return;
-        if (lease.Source is ColumnarCatalogReader columnar) ColumnarHashReuse.CopyHashes(columnar, fresh);
+        if (!File.Exists(target)) return;
+        using var onDisk = new ColumnarCatalogReader(target);
+        if (string.Equals(onDisk.RootPath, fresh.Path, StringComparison.OrdinalIgnoreCase))
+            ColumnarHashReuse.CopyHashes(onDisk, fresh);
     }
 
     /// <summary>

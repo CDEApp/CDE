@@ -20,7 +20,8 @@ namespace cdeLib.Hashing;
 public static class ColumnarCatalogHashing
 {
     /// <param name="duplication">The hashing engine (its progress and status callbacks are used as set).</param>
-    /// <param name="cdexFiles">The catalogs to hash; each is replaced by its hashed copy.</param>
+    /// <param name="cdexFiles">The catalogs to hash; each is replaced by its hashed copy. A catalog that another program
+    /// saved over during the run is not replaced, and fails as a save failure.</param>
     /// <param name="onSaving">Called with each catalog's path just before it is saved.</param>
     /// <param name="output">Receives a record for each file hashed in this run, with its new hash, once the catalog it is in
     /// has saved (#173); a catalog that fails to save writes none. Null writes none. Files whose usable hash was already in the catalog are not repeated.</param>
@@ -95,6 +96,9 @@ public static class ColumnarCatalogHashing
                 var saved = false;
                 try
                 {
+                    // A save between this check and the replace is still lost; closing that needs a lock across programs.
+                    if (!readers[c].IsUnchangedOnDisk())
+                        throw new IOException($"{file} changed on disk while hashing; run cde hash again");
                     readers[c].Dispose(); // release the mapping so the file can be replaced
                     replace(staged[c], file);
                     saved = true;
