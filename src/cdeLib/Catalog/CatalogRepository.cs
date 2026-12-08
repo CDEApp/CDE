@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using cdeLib.Catalog.FlatBuffers;
 using cdeLib.Entities;
 using cdeLib.Infrastructure;
 using cdeLib.Infrastructure.Serialization;
@@ -38,21 +37,6 @@ public sealed class CatalogRepository : ICatalogRepository, IDisposable
 
             switch (_serializerProtocol)
             {
-                case SerializerProtocol.Flatbuffers:
-                    byte[] bytes;
-                    using (Operation.Time("ReadStream"))
-                    {
-                        // Read stream efficiently - avoids ToByteArray() overhead
-                        // FlatSharp can parse from byte[], ReadOnlyMemory<byte>, or ReadOnlySpan<byte>
-                        bytes = new byte[input.Length];
-                        input.ReadExactly(bytes);
-                    }
-
-                    using (Operation.Time("Deserialize"))
-                    {
-                        root = FlatBufferCatalogSerializer.Deserialize(bytes);
-                    }
-                    break;
                 case SerializerProtocol.MessagePack:
                     root = MessagePackSerializer.Deserialize<RootEntry>(input, MessagePackConfig.Options);
                     break;
@@ -78,13 +62,6 @@ public sealed class CatalogRepository : ICatalogRepository, IDisposable
             RootEntry root;
             switch (_serializerProtocol)
             {
-                case SerializerProtocol.Flatbuffers:
-                    var bytes = await _fileStreamManager.ReadAllBytesOptimizedAsync(file);
-                    using (Operation.Time("Deserialize"))
-                    {
-                        root = FlatBufferCatalogSerializer.Deserialize(bytes);
-                    }
-                    break;
                 case SerializerProtocol.MessagePack:
                     // Read file into memory first (async I/O), then deserialize on thread pool.
                     // This is faster than DeserializeAsync with a stream because:
@@ -263,10 +240,6 @@ public sealed class CatalogRepository : ICatalogRepository, IDisposable
         var fileName = rootEntry.ActualFileName ?? rootEntry.DefaultFileName;
         switch (_serializerProtocol)
         {
-            case SerializerProtocol.Flatbuffers:
-                await _fileStreamManager.WriteAllBytesOptimizedAsync(fileName,
-                    FlatBufferCatalogSerializer.Serialize(rootEntry));
-                break;
             case SerializerProtocol.MessagePack:
                 // Use ArrayBufferWriter to avoid intermediate byte[] allocation
                 var bufferWriter = new ArrayBufferWriter<byte>();
