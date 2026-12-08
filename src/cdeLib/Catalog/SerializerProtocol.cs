@@ -2,6 +2,5 @@
 
 public enum SerializerProtocol
 {
-    Flatbuffers,
     MessagePack
 }
