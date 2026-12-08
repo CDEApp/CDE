@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using cdeLib.Catalog;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
 using cdeLib.Entities.Soa;
@@ -45,7 +44,7 @@ public class UpdateDescriptionTests
     }
 
     private static Task Update(string file, string description) =>
-        new UpdateCommandHandler(Substitute.For<ICatalogRepository>(), Substitute.For<ILogger>())
+        new UpdateCommandHandler(Substitute.For<ILogger>())
             .OnHandle(new UpdateCommand { FileName = file, Description = description }, default);
 
     private static (string Description, List<string> Columns) Snapshot(string file)
@@ -68,6 +67,16 @@ public class UpdateDescriptionTests
         var after = Snapshot(file);
         Assert.That(after.Description, Is.EqualTo("new text"));
         Assert.That(after.Columns, Is.EqualTo(before.Columns));
+    }
+
+    [Test]
+    public void Refuses_a_file_that_is_not_a_cdex()
+    {
+        var legacy = Path.Combine(_dir, "old.cde");
+        File.WriteAllBytes(legacy, [0]);
+
+        Assert.ThrowsAsync<ArgumentException>(() => Update(legacy, "new text"));
+        Assert.That(File.ReadAllBytes(legacy), Is.EqualTo(new byte[] { 0 }));
     }
 
     [Test]

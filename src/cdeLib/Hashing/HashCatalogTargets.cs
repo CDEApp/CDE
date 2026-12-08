@@ -14,19 +14,11 @@ namespace cdeLib.Hashing;
 public static class HashCatalogTargets
 {
     /// <param name="catalogPath">The catalog to hash, or null / blank for every catalog found.</param>
-    /// <param name="repository">Finds the catalogs when none is named.</param>
     /// <param name="problem">Why there is nothing to hash, when the result is empty; otherwise null.</param>
-    public static IList<string> Resolve(string catalogPath, ICatalogRepository repository, out string problem)
-    {
-        ArgumentNullException.ThrowIfNull(repository);
-        return Resolve(catalogPath, () => repository.GetColumnarFileList(["./"]), out problem);
-    }
-
-    /// <summary>As the repository overload, finding the catalogs by file name.</summary>
     public static IList<string> Resolve(string catalogPath, out string problem) =>
         Resolve(catalogPath, () => CatalogFiles.FindCdex(["./"]), out problem);
 
-    private static IList<string> Resolve(string catalogPath, Func<IList<string>> findAll, out string problem)
+    internal static IList<string> Resolve(string catalogPath, Func<IList<string>> findAll, out string problem)
     {
         problem = null;
 

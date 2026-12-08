@@ -185,8 +185,7 @@ internal class DuplicationTest
 
         // run tests. Load the hashed catalogs back from .cdex (where the hashes now live).
         Console.WriteLine($"0 Directory.GetCurrentDirectory() {System.IO.Directory.GetCurrentDirectory()}");
-        var catalogRepository = new CatalogRepository(Log.Logger);
-        var rootEntries = CatalogTreeBuilder.FromColumnarFiles(catalogRepository.GetColumnarFileList(["./"]));
+        var rootEntries = CatalogTreeBuilder.FromColumnarFiles(CatalogFiles.FindCdex(["./"]));
 
         if (rootEntries.Count == 0)
         {
@@ -240,39 +239,5 @@ internal class DuplicationTest
         return sumOfUniqueHashesForEachSize;
     }
 
-    [Test]
-    public void GetDupePairs_CheckAllDupeFilesHaveFullHash_OK()
-    {
-        var catalogRepository = new CatalogRepository(Log.Logger);
-        var rootEntries = catalogRepository.LoadCurrentDirCache();
-
-        var d = new Duplication(_logger, _configuration, _applicationDiagnostics, new OperationCancellation());
-        var dupePairEnum = d.GetDupePairs(rootEntries);
-
-        foreach (var dupe in dupePairEnum)
-        {
-            foreach (var de in dupe.Value)
-            {
-                if (de.ChildDE.IsPartialHash)
-                {
-                    Console.WriteLine($"Trouble partial hash {de.FullPath}");
-                    Assert.Fail();
-                }
-            }
-        }
-    }
-
-    // this one is useful to test drive ApplyHash outside of the app.
-    // I copy a .cde file into the compile folder for testing, but it works with none.
-    [Test]
-    public void
-        ApplyMd5Checksum_CheckDupesAndCompleteFullHash_DoesItEnsureAllPartialDupesAreFullHashed_Exercise()
-    {
-        var catalogRepository = new CatalogRepository(Log.Logger);
-        var rootEntries = catalogRepository.LoadCurrentDirCache();
-
-        var d = new Duplication(_logger, _configuration, _applicationDiagnostics, new OperationCancellation());
-        Assert.DoesNotThrowAsync(async () => await d.ApplyHash(rootEntries).ConfigureAwait(false));
-    }
     // ReSharper restore InconsistentNaming
 }

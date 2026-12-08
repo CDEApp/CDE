@@ -3,11 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using cdeLib.Catalog;
 using cdeLib.Entities;
 using cdeLib.Entities.Columnar;
 using NUnit.Framework;
-using Serilog.Core;
 
 namespace cdeLibTest;
 
@@ -58,13 +56,8 @@ public class EverythingCommandProcessTests
 
     private void WriteCdex() => ColumnarFormat.Write(Scan(), Path.Combine(_dir, "one.cdex"));
 
-    private async Task WriteCde()
-    {
-        var root = Scan();
-        root.ActualFileName = Path.Combine(_dir, "one.cde");
-        using var repository = new CatalogRepository(Logger.None);
-        await repository.Save(root);
-    }
+    // The CLI recognises a legacy catalog by its name and never opens it.
+    private void WriteCde() => File.WriteAllBytes(Path.Combine(_dir, "one.cde"), [0]);
 
     private (int Exit, string[] Out, string Err) Run(params string[] args)
     {
@@ -105,9 +98,9 @@ public class EverythingCommandProcessTests
     }
 
     [Test]
-    public async Task Legacy_cde_catalog_is_not_searched_and_the_notice_is_printed()
+    public void Legacy_cde_catalog_is_not_searched_and_the_notice_is_printed()
     {
-        await WriteCde();
+        WriteCde();
 
         var result = Run("everything", "folder:report");
 
@@ -145,7 +138,7 @@ public class EverythingCommandProcessTests
     [Test]
     public void A_malformed_query_fails_the_same_way_with_only_a_legacy_catalog()
     {
-        WriteCde().GetAwaiter().GetResult();
+        WriteCde();
 
         var result = Run("everything", "a ||");
 
