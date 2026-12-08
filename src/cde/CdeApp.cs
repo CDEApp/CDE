@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using cde.CommandLine;
+using cde.ScanProgress;
 using cdeLib;
 using cdeLib.Catalog;
 using cdeLib.Duplicates;
@@ -51,8 +52,18 @@ public sealed class CdeApp(
     public Task FindDupesAsync(IRecordWriter output = null) =>
         messageBus.Send(new FindDuplicatesCommand { Output = output }, cancellationToken: cancellation.Token);
 
-    public Task UpdateAsync(UpdateOptions opts) =>
-        messageBus.Send(new UpdateCommand { FileName = opts.FileName, Description = opts.Description }, cancellationToken: cancellation.Token);
+    public async Task UpdateAsync(UpdateOptions opts)
+    {
+        try
+        {
+            await messageBus.Send(new UpdateCommand { FileName = opts.FileName, Description = opts.Description }, cancellationToken: cancellation.Token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException and not FileNotFoundException or UnauthorizedAccessException)
+        {
+            throw CatalogSaveFailedException.For(opts.FileName, ex);
+        }
+    }
 
     // ---- find ----
 
