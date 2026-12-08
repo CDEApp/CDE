@@ -55,7 +55,7 @@ public class CdeCliLegacyTests
         try { Directory.Delete(_dir, true); } catch (IOException) { /* ignore */ }
     }
 
-    private CdeApp MakeApp() => new(_find, Substitute.For<ICatalogRepository>(), _bus, new OperationCancellation());
+    private CdeApp MakeApp() => new(_find, _bus, new OperationCancellation());
 
     private void Garbage(string relative)
     {
@@ -162,7 +162,7 @@ public class CdeCliLegacyTests
         var exit = await MakeApp().HashCatalogAsync("a.cde");
 
         Assert.That(exit, Is.Not.Zero);
-        AssertNotice(1);
+        Assert.That(_error.ToString(), Does.Contain("a.cde is a legacy .cde catalog; run cde-migrate"));
         await _bus.DidNotReceiveWithAnyArgs().Send(Arg.Any<HashCatalogCommand>());
     }
 

@@ -69,7 +69,7 @@ public class HashSingleCatalogTests
         var files = HashCatalogTargets.Resolve(null, repository, out var problem);
 
         Assert.That(files, Is.Empty);
-        Assert.That(problem, Does.Contain("cde migrate"));
+        Assert.That(problem, Does.Contain("cde-migrate"));
     }
 
     [Test]
@@ -104,7 +104,7 @@ public class HashSingleCatalogTests
         var files = HashCatalogTargets.Resolve(cde, Substitute.For<ICatalogRepository>(), out var problem);
 
         Assert.That(files, Is.Empty);
-        Assert.That(problem, Does.Contain($"cde migrate {cde}"));
+        Assert.That(problem, Does.Contain(cde).And.Contain("cde-migrate"));
     }
 
     [Test]
