@@ -16,25 +16,25 @@
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="Autofac" Version="9.3.4" />
+      <PackageReference Include="Autofac" Version="9.3.5" />
       <PackageReference Include="CommandLineParser" Version="2.9.1" />
       <PackageReference Include="Humanizer.Core" Version="3.0.10" />
       <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
-      <PackageReference Include="Autofac.Extensions.DependencyInjection" Version="11.0.2" />
+      <PackageReference Include="Autofac.Extensions.DependencyInjection" Version="11.0.3" />
       <PackageReference Include="SlimMessageBus" Version="3.0.0" />
       <PackageReference Include="SlimMessageBus.Host" Version="3.6.1" />
       <PackageReference Include="SlimMessageBus.Host.Memory" Version="3.6.1" />
-      <PackageReference Include="Meziantou.Analyzer" Version="3.0.320">
+      <PackageReference Include="Meziantou.Analyzer" Version="3.0.344">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
-      <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.14" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.14" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
-      <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
-      <PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
-      <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+      <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
+      <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
+      <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.1" />
+      <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
       <PackageReference Include="SerilogTimings" Version="3.1.0" />
       <PackageReference Include="Spectre.Console" Version="0.57.2" />
     </ItemGroup>
