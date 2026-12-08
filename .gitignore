@@ -79,3 +79,6 @@ src/.vs/config/applicationhost.config
 /.fallout/temp/
 
 /.claude/worktrees/*
+
+# Legacy migration reference fixtures (#234): the .cde inputs are checked in beside their .cdex references.
+!/src/testdata/legacy/*.cde
