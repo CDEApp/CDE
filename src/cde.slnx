@@ -18,6 +18,8 @@
   <Project Path="cdeBenchmarks/cdeBenchmarks.csproj" />
   <Project Path="cdeLib/cdeLib.csproj" />
   <Project Path="cdeMemProbe/cdeMemProbe.csproj" />
+  <Project Path="cdeMigrate/cdeMigrate.csproj" />
+  <Project Path="cdeMigrateTest/cdeMigrateTest.csproj" />
   <Project Path="cdeLibTest/cdeLibTest.csproj" />
   <Project Path="cdeWin/cdeWin.csproj" />
   <Project Path="cdeWinTest/cdeWinTest.csproj" />
