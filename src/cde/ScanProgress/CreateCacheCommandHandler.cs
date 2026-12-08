@@ -102,9 +102,7 @@ public class CreateCacheCommandHandler : IRequestHandler<CreateCacheCommand>
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new CatalogSaveFailedException(
-                $"Could not save {cdexName}: {ex.Message} If another program, such as cde-tauri or cdeWin, has this " +
-                "catalog loaded, close it there, or rescan the catalog from the app.", ex);
+            throw CatalogSaveFailedException.For(cdexName, ex);
         }
     }
 
