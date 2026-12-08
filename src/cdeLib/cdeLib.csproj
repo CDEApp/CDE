@@ -15,12 +15,6 @@
     <PackageReference Include="SlimMessageBus" Version="3.0.0" />
     <PackageReference Include="SlimMessageBus.Host" Version="3.6.1" />
     <PackageReference Include="SlimMessageBus.Host.Memory" Version="3.6.1" />
-    <PackageReference Include="MessagePack" Version="3.1.12" />
-    <PackageReference Include="MessagePack.Annotations" Version="3.1.12" />
-    <PackageReference Include="MessagePackAnalyzer" Version="3.1.12">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.1" />

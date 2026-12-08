@@ -9,13 +9,11 @@ using cdeLib.Extensions;
 using cdeLib.Infrastructure;
 using cdeLib.Infrastructure.Config;
 using cdeLib.IO;
-using MessagePack;
 using Serilog;
 
 namespace cdeLib.Entities;
 
 [DebuggerDisplay("Path = {Path}, Count = {Children.Count}")]
-[MessagePackObject]
 public sealed class RootEntry : object, ICommonEntry
 {
     // CA1859 suppressed: deliberately the interface so the drive-space lookup can be substituted in tests.
@@ -26,80 +24,62 @@ public sealed class RootEntry : object, ICommonEntry
 
     // Scan option, set per-scan by RecurseTree; when false, directory reparse points are not descended into.
     // Persisted in the .cdex header flags (#66) so a rescan can reproduce the original scan.
-    [IgnoreMember]
     public bool FollowJunctions { get; set; }
 
-    [Key(2)]
     public string Description { get; set; } // user entered description ?
 
     /// <summary>
     /// There are a standard set on C: drive in win7 do we care about them? Filter em out ? or hold internal filter to filter em out ojn display optionally.
     /// </summary>
-    [Key(3)]
     public IList<string> PathsWithUnauthorisedExceptions { get; set; }
 
     /// <summary>Folders the last scan recorded but did not descend into because they matched an exclude pattern (#169). Scan-time only; never persisted.</summary>
-    [IgnoreMember]
     public int ExcludedFolderCount => _excludedFolderCount;
 
     private int _excludedFolderCount;
 
     /// <summary>Folders the last scan could not read because access was denied, listed in <see cref="PathsWithUnauthorisedExceptions"/> (#169). Scan-time only; never persisted.</summary>
-    [IgnoreMember]
     public int AccessDeniedFolderCount => _accessDeniedFolderCount;
 
     private int _accessDeniedFolderCount;
 
     /// <summary>Folders the last scan could not read for another reason (IO error, folder vanished, path too long), also listed in <see cref="PathsWithUnauthorisedExceptions"/>. Scan-time only; never persisted.</summary>
-    [IgnoreMember]
     public int UnreadableFolderCount => _unreadableFolderCount;
 
     private int _unreadableFolderCount;
 
-    [Key(4)]
     public string DefaultFileName { get; set; }
 
-    [Key(5)]
     public string DriveLetterHint { get; set; }
 
-    [Key(6)]
     public long AvailSpace { get; set; }
 
-    [Key(7)]
     public long TotalSpace { get; set; }
 
-    [IgnoreMember]
     public DateTime ScanStartUtc
     {
         get => DateTime.FromBinary(ScanStartUtcTicks);
         set => ScanStartUtcTicks = value.Ticks;
     }
 
-    [Key(8)]
     public long ScanStartUtcTicks { get; set; }
 
-    [IgnoreMember]
     public DateTime ScanEndUtc
     {
         get => DateTime.FromBinary(ScanEndUtcTicks);
         set => ScanEndUtcTicks = value.Ticks;
     }
 
-    [Key(9)]
     public long ScanEndUtcTicks { get; set; }
 
     // public virtual int RootIndex { get; set; } // hack with Entry and EntryStore
 
-    [Key(11)]
     public int Version { get; set; } = 3;
 
-    [Key(18)]
     public string VolumeName { get; set; }
 
-    [IgnoreMember]
     public string ActualFileName { get; set; }
 
-    [IgnoreMember]
     public double ScanDurationMilliseconds => (ScanEndUtc - ScanStartUtc).TotalMilliseconds;
 
     public RootEntry() : this(null, null)
@@ -623,16 +603,12 @@ public sealed class RootEntry : object, ICommonEntry
         PathsWithUnauthorisedExceptions.Add(directory);
     }
 
-    [IgnoreMember]
     public int EntryCountThreshold { get; set; }
 
-    [IgnoreMember]
     public Action<int, string> SimpleScanCountEvent { get; set; }
 
-    [IgnoreMember]
     public Action SimpleScanEndEvent { get; set; }
 
-    [IgnoreMember]
     public Action<string, Exception> ExceptionEvent { get; set; }
 
     /// <summary>
@@ -700,26 +676,20 @@ public sealed class RootEntry : object, ICommonEntry
     }
 
     // direntry import
-    [IgnoreMember]
     public DateTime Modified
     {
         get => DateTime.FromBinary(ModifiedTicks);
         set => ModifiedTicks = value.Ticks;
     }
 
-    [Key(12)]
     public Flags BitFields { get; set; }
 
-    [MessagePackFormatter(typeof(Infrastructure.Serialization.Hash16Formatter))]
-    [Key(13)]
     public Hash16 Hash { get; set; }
 
-    [Key(14)]
     public long ModifiedTicks { get; set; }
 
     #region BitFields based properties
 
-    [IgnoreMember]
     public bool IsDirectory
     {
         get => (BitFields & Flags.Directory) == Flags.Directory;
@@ -736,7 +706,6 @@ public sealed class RootEntry : object, ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public bool IsModifiedBad
     {
         get => (BitFields & Flags.ModifiedBad) == Flags.ModifiedBad;
@@ -753,7 +722,6 @@ public sealed class RootEntry : object, ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public bool IsReparsePoint
     {
         get => (BitFields & Flags.ReparsePoint) == Flags.ReparsePoint;
@@ -774,7 +742,6 @@ public sealed class RootEntry : object, ICommonEntry
     /// True when the entry has a trustworthy hash. A legacy partial hash (PartialHash without PartialHashV2,
     /// issue #37) reads as false here. Check this before <see cref="IsPartialHash"/>, which reflects only the raw bit.
     /// </summary>
-    [IgnoreMember]
     public bool IsHashDone
     {
         get => BitFields.IsHashUsable();
@@ -795,7 +762,6 @@ public sealed class RootEntry : object, ICommonEntry
     /// The raw partial-hash bit. Only meaningful when <see cref="IsHashDone"/> is true; setting it also sets or
     /// clears PartialHashV2 so new partial hashes are marked as made by the fixed algorithm.
     /// </summary>
-    [IgnoreMember]
     public bool IsPartialHash
     {
         get => (BitFields & Flags.PartialHash) == Flags.PartialHash;
@@ -812,7 +778,6 @@ public sealed class RootEntry : object, ICommonEntry
         }
     }
 
-    [IgnoreMember]
     public bool IsDefaultSort
     {
         get => (BitFields & Flags.DefaultSort) == Flags.DefaultSort;
@@ -834,13 +799,11 @@ public sealed class RootEntry : object, ICommonEntry
     /// <summary>
     /// if this is a directory number of files contained in its hierarchy
     /// </summary>
-    [IgnoreMember]
     public uint FileEntryCount { get; set; }
 
     /// <summary>
     /// if this is a directory number of dirs contained in its hierarchy
     /// </summary>
-    [IgnoreMember]
     public uint DirEntryCount { get; set; }
 
     public void SetHash(Hash16 hash)
@@ -854,26 +817,6 @@ public sealed class RootEntry : object, ICommonEntry
     {
         Hash = new Hash16(hash);
         IsHashDone = true;
-    }
-
-    /// <summary>A .cde has no header to say which algorithm made its hashes, so none are usable (#222).</summary>
-    public void ForgetHashes()
-    {
-        BitFields &= ~FlagsExtensions.HashBits;
-        Hash = default;
-        var stack = new Stack<IList<DirEntry>>();
-        stack.Push(Children);
-        while (stack.Count > 0)
-        {
-            var children = stack.Pop();
-            if (children == null) continue;
-            foreach (var child in children)
-            {
-                child.BitFields &= ~FlagsExtensions.HashBits;
-                child.Hash = default;
-                if (child.IsDirectory) stack.Push(child.Children);
-            }
-        }
     }
 
     public RootEntry(FileSystemInfo fs) : this()
@@ -994,7 +937,6 @@ public sealed class RootEntry : object, ICommonEntry
         Size = size;
     }
 
-    [IgnoreMember]
     public RootEntry TheRootEntry { get; set; }
 
     public RootEntry GetRootEntry()
@@ -1002,7 +944,6 @@ public sealed class RootEntry : object, ICommonEntry
         return this;
     }
 
-    [Key(15)]
     public IList<DirEntry> Children { get; set; }
 
     // Covariant read-only view for ICommonEntry consumers (see DirEntry for rationale).
@@ -1014,22 +955,18 @@ public sealed class RootEntry : object, ICommonEntry
         Children.Add(child);
     }
 
-    [Key(16)]
     public long Size { get; set; }
 
     /// <summary>
     /// RootEntry this is the root path, DirEntry this is the entry name.
     /// </summary>
-    [Key(17)]
     public string Path { get; set; }
 
-    [IgnoreMember]
     public ICommonEntry ParentCommonEntry { get; set; }
 
     /// <summary>
     /// Populated on load, not saved to disk.
     /// </summary>
-    [IgnoreMember]
     public string FullPath { get; set; }
 
     /// <summary>
@@ -1037,7 +974,6 @@ public sealed class RootEntry : object, ICommonEntry
     /// If this entry is a directory this infects all child entries as well.
     /// Populated on load not saved to disk.
     /// </summary>
-    [IgnoreMember]
     public bool PathProblem => IsBadPath();
 
     public void TraverseTreePair(TraverseFunc func)

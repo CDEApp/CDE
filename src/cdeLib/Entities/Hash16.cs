@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using cdeLib.Infrastructure;
-using MessagePack;
 
 namespace cdeLib.Entities;
 
@@ -12,20 +11,16 @@ namespace cdeLib.Entities;
 /// Uses readonly record struct for immutability, value semantics, and zero defensive copies.
 /// </summary>
 [DebuggerDisplay("HashA = {HashA}, HashB = {HashB}")]
-[MessagePackObject]
 public readonly record struct Hash16
 {
-    [Key(0)]
     public ulong HashA { get; init; } // first 8 bytes
 
-    [Key(1)]
     public ulong HashB { get; init; } // last 8 bytes
 
     /// <summary>
     /// Returns true if this hash has been set (non-zero value).
     /// Zero hash (both HashA and HashB are 0) is used as sentinel for "not set".
     /// </summary>
-    [IgnoreMember]
     public bool IsSet => HashA != 0 || HashB != 0;
 
     /// <summary>

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using cdeLib;
-using cdeLib.Catalog;
 using cdeLib.Entities;
 using cdeLib.Infrastructure.Config;
 using NSubstitute;
@@ -129,59 +128,4 @@ public class DirEntryEnumeratorTest : DirEntryTestBase
     }
 }
 
-/// <summary>
-/// Totall floored, the enumerator is heaps and heaps and heaps faster.... ?
-/// </summary>
-[TestFixture]
-public class TestPerformance_TraverseTree_DirEntryEnumerator
-{
-    //private ulong _num;
-    private ulong _fileCount;
-
-    [Ignore("Its a performance test needs .cde file in current dir.")]
-    [Test]
-    public void PerformanceTest_Compare_TraverseTree_With_DirEntryEnumerator()
-    {
-        var catalogRepository = new CatalogRepository(Log.Logger);
-        var rootEntries = catalogRepository.LoadCurrentDirCache();
-        System.Threading.Thread.Sleep(200); // msec
-        //_num = 0;
-        _fileCount = 0;
-        var sw = new Stopwatch();
-        sw.Start();
-        for (var i = 0; i < 100; ++i)
-        {
-            var deEnumerator = EntryHelper.GetDirEntries(rootEntries);
-            foreach (var _ in deEnumerator)
-            {
-                //_num += (ulong)dirEntry.FullPath.Length;
-                ++_fileCount;
-                //if (Hack.BreakConsoleFlag)
-                //{
-                //    Console.WriteLine("\nBreak key detected exiting full TraverseTree inner.");
-                //    break;
-                //}
-            }
-        }
-        sw.Stop();
-        var ts = sw.Elapsed;
-        var elapsedTime = $"{ts.Hours:00}:{ts.Minutes:00}:{ts.Seconds:00}.{ts.Milliseconds / 10:00}";
-        Console.WriteLine($"Enumerator took : {elapsedTime}");
-        Console.WriteLine($"Total files enumerated : {_fileCount}");
-
-        var re = rootEntries.First();
-        sw.Reset();
-        sw.Start();
-        _fileCount = 0;
-        for (var i = 0; i < 100; ++i)
-        {
-            re.TraverseTreePair((p, d) => { ++_fileCount; return true; });
-        }
-        sw.Stop();
-        ts = sw.Elapsed;
-        elapsedTime = $"{ts.Hours:00}:{ts.Minutes:00}:{ts.Seconds:00}.{ts.Milliseconds / 10:00}";
-        Console.WriteLine($"TraverseTreePair took : {elapsedTime}");
-        Console.WriteLine($"Total files enumerated : {_fileCount}");
-    }
-}
 // ReSharper restore InconsistentNaming
