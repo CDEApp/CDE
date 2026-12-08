@@ -75,7 +75,7 @@ cde-tauri keeps its settings in `%APPDATA%\cde` (on Linux and macOS, `~/.config/
 - To reset the view or the colour rules, close the app and delete `ui-state.json` or `colour-rules.txt`.
 - `shell.json` uses the same `CustomCommands` array as cdeWin. cdeWin does not read this file. cde-tauri reads it at start, so restart after a change.
 - Catalogs are not kept in the settings folder. cde-tauri loads the catalogs in its catalog folder and one level below. Use **File ▸ Open Folder…** to choose it. cde-tauri remembers the choice.
-- cde-tauri does not load legacy `.cde` catalogs. If the catalog folder has `.cde` files with no `.cdex` beside them, it offers to convert them, in the same way as [`cde migrate`](../commands/migrate.md). If you choose **Not now**, it does not ask again for that folder, and the status bar keeps a **Migrate…** button.
+- cde-tauri reads only `.cdex` catalogs. If the catalog folder has `.cde` files, it lists how many it skipped and shows the `cde-migrate "<folder>"` command to copy, with a link to [`cde-migrate`](../commands/migrate.md). Run the command, then reload. cde-tauri does not convert anything itself.
 
 ### Everything search
 

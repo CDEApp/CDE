@@ -46,4 +46,4 @@ If files changed after the last `cde hash`, the report can be wrong. Hash again 
 | `cde hash` | Hash every catalog in the current directory and one below. Finds duplicates across catalogs. |
 | `cde hash C-V3Win7-C__users.cdex` | Hash one catalog. Only that drive must be connected. Files whose only same-size match is in another catalog are not hashed. |
 
-A legacy `.cde` catalog cannot be hashed. Run [`cde migrate`](../commands/migrate.md) first.
+A legacy `.cde` catalog cannot be hashed. Run [`cde-migrate`](../commands/migrate.md) first.

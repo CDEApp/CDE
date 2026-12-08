@@ -44,7 +44,7 @@ Only that catalog is hashed and saved. Only its drive must be connected.
 
 Sizes are compared only inside the catalogs being hashed. A file whose only same-size match is in another catalog is not hashed this way. Run `cde hash` with no argument to find duplicates across catalogs.
 
-A legacy `.cde` catalog cannot be hashed. Convert it first with [`cde migrate`](migrate.md).
+A legacy `.cde` catalog cannot be hashed. Convert it first with [`cde-migrate`](migrate.md).
 
 ## How it works
 

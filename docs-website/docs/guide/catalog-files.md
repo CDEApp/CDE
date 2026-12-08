@@ -11,9 +11,9 @@ cde creates one catalog file for each file system it scans.
 
 | Extension | Meaning |
 | --------- | ------- |
-| `.cdex` | The current catalog format. It is laid out so it can be memory-mapped and searched without reading the whole file into objects. |
-| `.cde` | The older MessagePack format. Convert these with [`cde migrate`](../commands/migrate.md). |
-| `.cde.migrated` | An old `.cde` that `cde migrate` has converted and renamed. |
+| `.cdex` | The catalog format. It is the only one the apps read. It is laid out so it can be memory-mapped and searched without reading the whole file into objects. |
+| `.cde` | The older MessagePack format. The apps do not read it. Convert these with [`cde-migrate`](../commands/migrate.md). |
+| `.cde.migrated` | An old `.cde` that `cde-migrate` has converted and renamed. |
 
 ## File names
 

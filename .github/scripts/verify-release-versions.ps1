@@ -27,6 +27,7 @@ $ErrorActionPreference = 'Stop'
 # Path under Root, then which stamping scheme the exe uses.
 $checks = @(
   @{ Path = 'cde/cde.exe';             Kind = 'MinVer' }
+  @{ Path = 'cde/cde-migrate.exe';     Kind = 'MinVer' }
   @{ Path = 'cdewin/cdewin.exe';       Kind = 'MinVer' }
   @{ Path = 'cde-tauri/cdeApi.exe';    Kind = 'MinVer' }
   @{ Path = 'cde-tauri/cde-tauri.exe'; Kind = 'Tauri' }

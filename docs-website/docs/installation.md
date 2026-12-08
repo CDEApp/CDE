@@ -14,6 +14,8 @@ Download a release from the [releases page](https://github.com/CDEApp/CDE/releas
 
 Each file has a `.sha256` checksum beside it.
 
+The archives hold `cde-migrate` beside `cde`. It converts old `.cde` catalogs to `.cdex` (see [`cde-migrate`](commands/migrate.md)). Each release also has it on its own, as `cde-migrate-<version>-win-x64.zip` and `cde-migrate-<version>-linux-x64.tar.gz`.
+
 There is no installer. Extract the archive and run the programs. The `cde` and `cdeWin` executables are single files that you can copy anywhere.
 
 ## Windows

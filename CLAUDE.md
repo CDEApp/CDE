@@ -6,7 +6,7 @@
 
 CDE is a high-performance file system cataloging utility written in C# that creates searchable catalogs of directory structures. It's designed to handle billions of file entries efficiently with minimal memory footprint.
 
-**Main Purpose**: Capture directory entries into catalog files (.cde) for later processing, searching, hashing, and duplicate detection without requiring access to the original file systems.
+**Main Purpose**: Capture directory entries into catalog files (.cdex) for later processing, searching, hashing, and duplicate detection without requiring access to the original file systems.
 
 **Inspiration**: Built as a modern alternative to Cathy (an older utility limited to 65,535 entries), CDE can handle billions of entries efficiently.
 
@@ -63,11 +63,20 @@ CDE is a high-performance file system cataloging utility written in C# that crea
   - Window geometry via the Tauri window-state plugin; app UI state via `/ui-state`
   - Not a .NET project: built with `pnpm`/`vite` + `cargo` (see `src/cde-tauri/README.md`)
 
+- **cdeMigrate** - `cde-migrate`, the frozen standalone converter from legacy `.cde` to `.cdex` (issue #234)
+  - Target: .NET 10, single-file executable named `cde-migrate`
+  - The only code that reads `.cde`. It has its own MessagePack reference and frozen copies of the old entry types (`LegacyEntries.cs`); the dependency points one way, tool -> `cdeLib`, which it uses to write the `.cdex`
+  - Usage: `cde-migrate [path] [--dry-run] [--json]`; exit 0 ok, 1 a catalog failed, 2 bad command line, 130 cancelled. Writes `<name>.cdex` beside the source, then renames the source to `<name>.cde.migrated`; a `.cde` with a `.cdex` beside it is skipped; hashes are not carried over
+  - Frozen: no features. Delete `src/cdeMigrate`, `src/cdeMigrateTest` and their `cde.slnx` entries when `.cde` support ends. See `src/cdeMigrate/README.md`
+  - `cde migrate` only launches it from `AppContext.BaseDirectory` (`MigrateLauncher`), so it ships beside `cde`
+  - No other project references it, and cdeWin, cdeApi and cde-tauri never run it
+
 - **cdeMemProbe** / **cdeBenchmarks** - Footprint probe and BenchmarkDotNet micro-benchmarks. `cdeMemProbe --report <N>` writes a versioned `perf.json` (scan time, `.cdex` size, cold/warm search, peak RSS on the mmap path); `--compare` gates only on `.cdex` size growth over 2% (exit 3), and `--readme` regenerates the table between the `perf-table` markers in `Readme.md`. The `Performance` workflow (`.github/workflows/perf.yml`) runs it per release tag, attaches `perf.json` to the release and opens a Readme PR. See `src/cdeBenchmarks/README.md`.
 
 ### Test Projects
 
 - **cdeLibTest** - Unit tests for cdeLib
+- **cdeMigrateTest** - Tests for cde-migrate: migrates every file in `src/testdata/legacy` and expects the checked-in reference `.cdex` byte for byte
 - **cdeAppCoreTest** - Unit tests for cdeAppCore (session, streamed search, validation, formatting)
 - **cdeLibSpec** - Specification/BDD tests
 - **cdeLibSpec2** - Additional specification tests
@@ -87,7 +96,20 @@ cdeLib  <-  cdeAppCore  <-  cdeWin   (in-process; zero-copy mmap, no HTTP)
 thin localhost shim exposing the *same* services over HTTP/JSON + Server-Sent Events, bundled as a
 sidecar by the Tauri frontend. The same `SearchQuery`/`SearchResultRow`/`DirectoryNodeDto` DTO
 boundary is used in-proc and over the wire, so the API is a shim, not a second implementation. The
-on-disk `.cdex`/`.cde` formats and the `cde` CLI are unchanged.
+on-disk `.cdex` format and the `cde` CLI are unchanged.
+
+### Legacy `.cde` (issue #234)
+
+No app reads `.cde`. Only `cde-migrate` does, and it depends on `cdeLib`, never the reverse:
+
+```
+cdeLib  <-  cdeMigrate   (frozen standalone tool; reads .cde, writes .cdex)
+```
+
+`cdeLib` finds `.cde` files by name only (`CatalogFiles.FindLegacy`). Each app turns that into a notice and loads nothing:
+`cde` prints one line on stderr and exits 1 when no `.cdex` is there; `cdeWin` shows a message box; `cdeApi` returns the
+paths as `legacyCatalogs` in `GET /catalogs` and cde-tauri shows the `cde-migrate "<folder>"` command to copy, with a link to the
+Readme section `#cde-migrate`. The wording is in `cdeAppCore/LegacyCatalogNotice.cs`. There is no migrate endpoint or button.
 
 ### Supporting Projects
 
@@ -117,10 +139,10 @@ on-disk `.cdex`/`.cde` formats and the `cde` CLI are unchanged.
 
 ### Serialization
 
-Two on-disk catalog formats:
+One on-disk catalog format. The legacy `.cde` format is read only by `cde-migrate`:
 
 - **Columnar `.cdex`** (`Entities/Columnar/ColumnarFormat.cs`) - **Current/primary format.** A struct-of-arrays layout designed for *zero-copy reads over a memory-mapped file*: "loading" a catalog is mmap-ing it, so no managed object graph is materialised and the working set is only the file pages a query touches (reclaimable OS page cache, not GC heap). Custom binary layout with a `"CDEX"` magic header and dense, homogeneous columns (names, sizes, timestamps, hashes, tree links) — a name-only search scans just the name columns and never pages in the rest. Written directly by `scan`; read via `ColumnarCatalogReader`.
-- **Legacy `.cde` tree format** - The original materialised directory-tree format (MessagePack). Only `src/cdeMigrate` reads it, with its own MessagePack references and frozen entry types; `cdeLib` has no reader or writer, and `CatalogFiles` only finds `.cde` files by name.
+- **Legacy `.cde` tree format** - Not a supported format. Only `src/cdeMigrate` reads it; `cdeLib` has no reader or writer, and `CatalogFiles` only finds `.cde` files by name.
 
 ### Hashing
 
@@ -188,7 +210,7 @@ Entry (base class)
   - `build/Build.cs` - Build definition (uses `Fallout.Common`)
   - `.fallout/` - Fallout config, parameters, and temp/log output
   - Command: `build.cmd publish` - Creates artifacts in `./artifacts`
-  - Releases: tag-driven GitHub Actions pipeline that zips `cde`, `cdewin` and `cde-tauri`; see `docs/release.md`
+  - Releases: tag-driven GitHub Actions pipeline that zips `cde` (with `cde-migrate` beside it), `cdewin` and `cde-tauri`, and attaches `cde-migrate` as its own small archive; see `docs/release.md`
 
 ### Key Command Handlers
 
@@ -207,19 +229,19 @@ Located in `cdeLib/Infrastructure/`:
 - `WorkStealingTreeTraversal.cs` - Parallel directory traversal
 - `Config/` - Configuration classes
 
-## Catalog File Formats (.cdex / .cde)
+## Catalog File Formats
 
-- **Extensions**: `.cdex` (current columnar format) and `.cde` (legacy tree format)
+- **Extensions**: `.cdex` (the only format the apps read). `.cde` is the legacy tree format, read only by `cde-migrate`, which leaves the source as `.cde.migrated`
 - **Naming**: Derived from drive letter, volume name, and path
   - Example: `C-V3Win7-C__users.cdex` for `C:\users\`
   - Example: `UNC-toothless_c__users_.cdex` for `\\unc\toothless\c$\users`
-- **Loading**: All catalog files in the current directory or one level down are loaded (`CatalogFiles.FindCdex` for `.cdex`; `CatalogFiles.FindLegacy` only counts `.cde` files by name)
-- **Content**: Directory tree (or columns) with optional XxHash128 hashes
+- **Loading**: All `.cdex` files in the current directory or one level down are loaded (`CatalogFiles.FindCdex`). `.cde` files are never loaded; `CatalogFiles.FindLegacy` only counts them by name, for the notice
+- **Content**: Columns of entries with optional XxHash128 hashes
 - **Size**: Highly efficient - 500MB for 11 billion entries
 - **Format**:
   - `.cdex` - custom columnar binary, memory-mapped for zero-copy loads (not compressed)
   - `.cdex` header flags (int32 at offset 12): bit0 = hasHashes, bit1 = followJunctions (issue #66, the scan option, exposed as `ColumnarCatalogReader.FollowJunctions` / `CatalogInfoDto.FollowJunctions`), bit2 = the hash column is XxHash128 (issue #222; `ColumnarFormat.ComposeFlags` sets bit0 and bit2 together, `ParseHashKind` reads them back as `CatalogHashes.None`, `Legacy` or `XxHash128`). Absent bit = false, so older catalogs load unchanged. Version stays 1; older builds ignore the unknown bits. `.cde` cannot carry them (reads as false).
-  - `.cde` - legacy MessagePack binary serialization (not compressed), read only by `cde-migrate`
+  - `.cde` - legacy MessagePack binary serialization (not compressed), read only by `cde-migrate`. It cannot carry the header flags
 - **Saving over a loaded catalog**: `ColumnarCatalogReader` maps the `.cdex` with delete-sharing, and `cde scan` and `cde hash` put the new file in place with `CatalogFile.Replace`, a POSIX-semantics rename on Windows. So the CLI can save a catalog that cde-tauri or cdeWin has loaded, and the app keeps reading its loaded copy until it reloads. Where the file system has no POSIX rename (SMB shares answer `ERROR_INVALID_PARAMETER`; FAT and exFAT are not tested), `Replace` falls back to `File.Move`, which fails while another program has the file mapped; `cde scan` then prints one `Could not save` line and exits 1. The cdeAppCore session swaps still release their own mapping and use `File.Move`.
 
 ## Common Operations
@@ -327,7 +349,7 @@ This branch focuses on performance improvements and refactoring. Recent commits 
    - Use object pooling for frequently allocated objects
    - Benchmark changes that affect hot paths
 
-2. **Catalog Compatibility**: Changes to serialization affect the `.cdex`/`.cde` file formats
+2. **Catalog Compatibility**: Changes to serialization affect the `.cdex` file format (the `.cde` reader in `cde-migrate` is frozen)
    - Hash size changes require catalog recreation
    - Document breaking changes
 
