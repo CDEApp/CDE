@@ -151,6 +151,10 @@ class Build : FalloutBuild
         // cdeApi ships as a self-contained single-file binary so the Tauri frontend can bundle it
         // as a sidecar on machines without the .NET runtime installed.
         PublishApp("src/cdeApi/cdeApi.csproj", "cdeApi", configuration, selfContained: true);
+
+        // cde-migrate (issue #234) converts legacy .cde catalogs. It ships beside cde, which launches it for
+        // `cde migrate`, and as its own release asset. Self-contained, so the asset runs without the .NET runtime.
+        PublishApp("src/cdeMigrate/cdeMigrate.csproj", "cde-migrate", configuration, selfContained: true);
     }
 
     void PublishApp(string project, string name, Configuration configuration, bool selfContained)

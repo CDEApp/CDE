@@ -1,5 +1,7 @@
 # Investigation: entry-name memory (UTF-8 / name-pool)
 
+> **Historical (issue #234).** This note describes the legacy `.cde` tree format and its MessagePack and FlatSharp readers, which no longer exist in the code. The commands and figures are kept as a record and do not reproduce.
+
 ## Measured: names are the dominant per-entry cost
 
 1M-entry fixture, no hashes, after Phases 1+3:

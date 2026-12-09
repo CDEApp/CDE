@@ -119,8 +119,9 @@ jobs:
           path: artifacts/
 
   # A Linux smoke test, so a Linux break shows on the pull request and not on release day. It publishes
-  # cde and cdeApi for linux-x64 with the same Fallout target the release uses, checks that they start, scans and
-  # searches a small folder with cde, and packs the cde tar.gz with the release staging script.
+  # cde, cdeApi and cde-migrate for linux-x64 with the same Fallout target the release uses, checks that they start,
+  # scans and searches a small folder with cde, dry-runs cde-migrate over the legacy test catalogs, and packs the
+  # cde tar.gz with the release staging script.
   #
   # It does not build the Tauri shell (slow, the release does) and does not run the .NET tests on Linux.
   linux:
@@ -139,7 +140,7 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Publish cde and cdeApi for linux-x64
+      - name: Publish cde, cdeApi and cde-migrate for linux-x64
         run: ./build.sh PublishRelease --self-contained true --runtime linux-x64
       # cde finds its appsettings.json itself; the one beside it is the last place it looks.
       - name: cde starts
@@ -148,6 +149,26 @@ jobs:
           chmod +x cde
           ./cde --version | sed -n 1p
           ./cde --help | grep -E '^  everything '
+      # cde-migrate reads the legacy .cde catalogs (#234). A dry run over a copy of the checked-in samples must
+      # exit 0, list every catalog as one it would migrate, and write nothing. The folder holds the .cde files only,
+      # because a .cde with a .cdex beside it is skipped.
+      - name: cde-migrate dry run
+        working-directory: artifacts/cde-migrate
+        run: |
+          chmod +x cde-migrate
+          ./cde-migrate --version | sed -n 1p
+          legacy="$RUNNER_TEMP/legacy"
+          mkdir -p "$legacy"
+          cp "$GITHUB_WORKSPACE"/src/testdata/legacy/*.cde "$legacy/"
+          total="$(ls "$legacy"/*.cde | wc -l)"
+          ./cde-migrate "$legacy" --dry-run | tee "$RUNNER_TEMP/migrate.out"
+          grep -F "Dry run: $total of $total catalog(s) would be migrated" "$RUNNER_TEMP/migrate.out"
+          ./cde-migrate "$legacy" --dry-run --json | tail -n1 | grep -F "\"wouldMigrate\":$total,\"skipped\":0,\"failed\":0"
+          test "$(ls "$legacy" | wc -l)" -eq "$total"
+          if ls "$legacy" | grep -E '\.cdex$|\.migrated$'; then
+            echo "::error::A dry run must write and rename nothing."
+            exit 1
+          fi
       # A real scan and search, as a user would run them. The scan writes its catalog into the current directory,
       # artifacts/cde. On Linux the catalog is named after the scanned path (#155): the path without its leading "/",
       # with every "/" replaced by "_".
@@ -245,6 +266,22 @@ jobs:
           tar -xzf "$name.tar.gz" -C extracted
           cd "extracted/$name/cde"
           ./cde --version | sed -n 1p
+          # cde-migrate sits beside cde, and `cde migrate` starts it from there.
+          ./cde-migrate --version | sed -n 1p
+          mkdir "$RUNNER_TEMP/launch"
+          cp "$GITHUB_WORKSPACE"/src/testdata/legacy/hashed.cde "$RUNNER_TEMP/launch/"
+          ./cde migrate "$RUNNER_TEMP/launch" --dry-run | grep -F "would be migrated"
+      # The standalone cde-migrate asset: its own checksum, its own executable bit, and only the tool inside.
+      - name: Check the cde-migrate archive
+        working-directory: artifacts/release
+        run: |
+          name=cde-migrate-0.0.0-linux-x64
+          sha256sum -c "$name.tar.gz.sha256"
+          tar -tvzf "$name.tar.gz" | grep -E -- "^-rwx[^ ]* .* $name/cde-migrate$"
+          test "$(tar -tzf "$name.tar.gz" | grep -vc '/$')" -eq 1
+          mkdir extracted-migrate
+          tar -xzf "$name.tar.gz" -C extracted-migrate
+          "extracted-migrate/$name/cde-migrate" --version | sed -n 1p
 
   # The Tauri webview frontend: typecheck and unit tests. The Rust shell and the sidecar bundle are
   # not built here.

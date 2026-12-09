@@ -297,7 +297,6 @@ BenchmarkDotNet v0.14.0
 Based on implementation plan, potential future benchmarks:
 
 1. **Serialization Benchmarks**
-   - MessagePack vs FlatBuffers performance
    - Span<byte> streaming deserialization (A1)
    - Large file buffering strategies (A8)
 

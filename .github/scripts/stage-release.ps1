@@ -6,7 +6,7 @@
   Layout (the folder name is cde-<version>-win-x64):
 
     cde-<version>-win-x64/
-      cde/        cde.exe + appsettings.json
+      cde/        cde.exe + cde-migrate.exe + appsettings.json
       cdewin/     cdewin.exe + appsettings.json
       cde-tauri/  cde-tauri.exe + cdeApi.exe (the sidecar)
 
@@ -14,6 +14,10 @@
   --self-contained true`). cde-tauri.exe comes from `pnpm tauri build --no-bundle`; that build also
   copies the sidecar next to it as cdeApi.exe (tauri-build strips the target triple from
   binaries/cdeApi-<triple>.exe), which is the name the app spawns, so it is copied from there as is.
+
+  cde-migrate.exe (issue #234) sits beside cde.exe, because `cde migrate` starts it from cde's own folder. It is
+  not in cdewin or cde-tauri. It is also zipped on its own, with a checksum, as
+  cde-migrate-<version>-win-x64.zip, a second release asset.
 
   Everything a publish wrote is copied, subfolders included. Debug symbols (*.pdb) are left out.
 
@@ -47,6 +51,10 @@ $name = "cde-$Version-win-x64"
 $stage = Join-Path $OutDir $name
 $zip = Join-Path $OutDir "$name.zip"
 $sha = "$zip.sha256"
+$migrateName = "cde-migrate-$Version-win-x64"
+$migrateStage = Join-Path $OutDir $migrateName
+$migrateZip = Join-Path $OutDir "$migrateName.zip"
+$migrateExe = Join-Path $ArtifactsDir 'cde-migrate/cde-migrate.exe'
 
 function Copy-Required([string] $From, [string] $ToDir) {
   if (-not (Test-Path -LiteralPath $From -PathType Leaf)) { throw "Missing build output: $From" }
@@ -79,7 +87,13 @@ if ($Phase -in 'Stage', 'All') {
   Copy-Required (Join-Path $TauriReleaseDir 'cde-tauri.exe') $tauriDest
   Copy-Required (Join-Path $TauriReleaseDir 'cdeApi.exe') $tauriDest
 
+  # Beside cde.exe, and again in a folder of its own for the standalone asset.
+  Copy-Required $migrateExe (Join-Path $stage 'cde')
+  if (Test-Path $migrateStage) { Remove-Item -Recurse -Force $migrateStage }
+  Copy-Required $migrateExe $migrateStage
+
   Write-Host "Staged $stage"
+  Write-Host "Staged $migrateStage"
 }
 
 if ($Phase -in 'Zip', 'All') {
@@ -97,6 +111,16 @@ if ($Phase -in 'Zip', 'All') {
 
   Write-Host "Zipped $zip"
   Write-Host "SHA-256 $hash"
+
+  if (-not (Test-Path $migrateStage)) { throw "Nothing staged at $migrateStage - run with -Phase Stage first." }
+  if (Test-Path $migrateZip) { Remove-Item -Force $migrateZip }
+  [System.IO.Compression.ZipFile]::CreateFromDirectory(
+    (Resolve-Path $migrateStage).Path, (Join-Path (Resolve-Path $OutDir).Path "$migrateName.zip"),
+    [System.IO.Compression.CompressionLevel]::Optimal, $true)
+  $migrateHash = (Get-FileHash -LiteralPath $migrateZip -Algorithm SHA256).Hash.ToLowerInvariant()
+  [IO.File]::WriteAllText((Join-Path (Resolve-Path $OutDir).Path "$migrateName.zip.sha256"), "$migrateHash  $migrateName.zip`n")
+  Write-Host "Zipped $migrateZip"
+  Write-Host "SHA-256 $migrateHash"
 
   $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
   try {

@@ -1,7 +1,8 @@
 # Releasing CDE
 
-A release is two archives attached to a GitHub Release, each with a `.sha256` file beside it:
-`cde-<version>-win-x64.zip` and `cde-<version>-linux-x64.tar.gz`. Installers (MSI/NSIS, `.deb`,
+A release is four archives attached to a GitHub Release, each with a `.sha256` file beside it:
+`cde-<version>-win-x64.zip` and `cde-<version>-linux-x64.tar.gz`, and the small `cde-migrate-<version>-win-x64.zip`
+and `cde-migrate-<version>-linux-x64.tar.gz` (see "cde-migrate in the release"). Installers (MSI/NSIS, `.deb`,
 `.AppImage`), code signing, arm64 and macOS builds are not part of it.
 
 ## Cut a release
@@ -28,7 +29,7 @@ stable tag, and a pre-release's base must be higher than the latest stable tag. 
 
 `release.yml` keeps the release a draft until its last step. It runs in stages: `check` (the tag),
 then `build-windows` and `build-linux` in parallel, then `publish`, which needs both builds. `publish`
-updates the draft, attaches both archives and their checksums, appends new contributors (optional; a
+updates the draft, attaches all four archives and their checksums, appends new contributors (optional; a
 failure there is ignored), and only then publishes. So a failed build, on either platform, never
 leaves a public release without its archives.
 
@@ -98,12 +99,33 @@ For the tag `2.1.0-beta.1`:
 
 | Exe | ProductVersion | FileVersion |
 |---|---|---|
-| `cde.exe`, `cdewin.exe`, `cdeApi.exe` (MinVer) | `2.1.0-beta.1+<commit>` | `2.1.0.0` |
+| `cde.exe`, `cde-migrate.exe`, `cdewin.exe`, `cdeApi.exe` (MinVer) | `2.1.0-beta.1+<commit>` | `2.1.0.0` |
 | `cde-tauri.exe` (stamped) | `2.1.0-beta.1` | `2.1.0-beta.1` |
 
 A Windows file version is numeric only, so MinVer drops the label there; Tauri writes the stamped
 string as is. `verify-release-versions.ps1` checks ProductVersion (without the `+commit`) against
 the tag, and FileVersion against `X.Y.Z.0` for the MinVer exes and the tag for the Tauri exe.
+
+## cde-migrate in the release
+
+`cde-migrate` (issue #234, `src/cdeMigrate`) converts legacy `.cde` catalogs to `.cdex`. It is frozen, and no app
+reads `.cde`. `cde migrate` launches it from `AppContext.BaseDirectory`, so it must sit beside `cde`.
+
+- **In the `cde` archive**, next to `cde`: `cde/cde-migrate.exe` on Windows and `cde/cde-migrate` on Linux. It is not
+  in `cdewin/` or `cde-tauri/`.
+- **As its own asset**, for a machine that only holds old catalogs: `cde-migrate-<version>-win-x64.zip` and
+  `cde-migrate-<version>-linux-x64.tar.gz`, each with a `.sha256`. Each holds one folder,
+  `cde-migrate-<version>-<rid>/`, with the tool in it. They are self-contained single files of about 75 MB, which
+  compress to about 34 MB.
+- **Built by the same Fallout target:** `PublishApps` in `build/Build.cs` publishes `cde-migrate` into
+  `artifacts/cde-migrate`, self-contained like `cdeApi`, so `PublishRelease`, `publish` and the CI build all make it.
+- **Staged by the same scripts:** `stage-release.ps1` and `stage-release-linux.sh` copy it into the `cde` folder and
+  into its own folder, and pack both. A missing `artifacts/cde-migrate` fails the staging before anything is
+  archived. The two version checks read `cde-migrate`'s version like `cde`'s.
+- **Smoke test in CI:** the `linux` job in `build.yml` runs `cde-migrate --dry-run` over a copy of the `.cde` files in
+  `src/testdata/legacy` and checks the exit code, the summary and that nothing was written. It then runs
+  `cde migrate --dry-run` from the extracted archive, which proves the launcher finds the tool beside `cde`, and
+  checks the standalone archive.
 
 ## The Linux archive
 
@@ -112,7 +134,7 @@ Windows zip minus `cdewin` (a Windows Forms app):
 
 ```text
 cde-<version>-linux-x64/
-  cde/        cde (self-contained, single file) + appsettings.json
+  cde/        cde (self-contained, single file) + cde-migrate + appsettings.json
   cde-tauri/  cde-tauri + cdeApi (the sidecar)
 ```
 
@@ -183,7 +205,7 @@ you release; the version input overrides it.
 
 ```
 cde-<version>-win-x64/
-  cde/        cde.exe, appsettings.json
+  cde/        cde.exe, cde-migrate.exe, appsettings.json
   cdewin/     cdewin.exe, appsettings.json
   cde-tauri/  cde-tauri.exe, cdeApi.exe
 ```

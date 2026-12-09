@@ -17,13 +17,17 @@ name: Release
 # A build that fails therefore leaves at most a draft, never a public release missing an archive.
 #
 # The Windows zip, cde-<version>-win-x64.zip, holds:
-#   cde/        cde.exe (self-contained, single file) + appsettings.json
+#   cde/        cde.exe (self-contained, single file) + cde-migrate.exe + appsettings.json
 #   cdewin/     cdewin.exe (self-contained, single file) + appsettings.json
 #   cde-tauri/  cde-tauri.exe + cdeApi.exe (the sidecar)
 #
 # The Linux archive, cde-<version>-linux-x64.tar.gz, holds (there is no cdewin: it is a Windows Forms app):
-#   cde/        cde (self-contained, single file) + appsettings.json
+#   cde/        cde (self-contained, single file) + cde-migrate + appsettings.json
 #   cde-tauri/  cde-tauri + cdeApi (the sidecar)
+#
+# cde-migrate (issue #234) converts legacy .cde catalogs. It is in the cde folder of each archive, and is also
+# attached on its own as two assets: cde-migrate-<version>-win-x64.zip and
+# cde-migrate-<version>-linux-x64.tar.gz, each with a .sha256. It is not in cdewin or cde-tauri.
 on:
   push:
     tags: ['[0-9]*']
@@ -221,6 +225,8 @@ jobs:
           path: |
             artifacts/release/cde-${{ env.TAG }}-win-x64.zip
             artifacts/release/cde-${{ env.TAG }}-win-x64.zip.sha256
+            artifacts/release/cde-migrate-${{ env.TAG }}-win-x64.zip
+            artifacts/release/cde-migrate-${{ env.TAG }}-win-x64.zip.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -316,6 +322,8 @@ jobs:
           path: |
             artifacts/release/cde-${{ env.TAG }}-linux-x64.tar.gz
             artifacts/release/cde-${{ env.TAG }}-linux-x64.tar.gz.sha256
+            artifacts/release/cde-migrate-${{ env.TAG }}-linux-x64.tar.gz
+            artifacts/release/cde-migrate-${{ env.TAG }}-linux-x64.tar.gz.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -362,7 +370,9 @@ jobs:
         run: |
           ls -l artifacts/release
           for f in "artifacts/release/cde-$TAG-win-x64.zip" "artifacts/release/cde-$TAG-win-x64.zip.sha256" \
-                   "artifacts/release/cde-$TAG-linux-x64.tar.gz" "artifacts/release/cde-$TAG-linux-x64.tar.gz.sha256"; do
+                   "artifacts/release/cde-$TAG-linux-x64.tar.gz" "artifacts/release/cde-$TAG-linux-x64.tar.gz.sha256" \
+                   "artifacts/release/cde-migrate-$TAG-win-x64.zip" "artifacts/release/cde-migrate-$TAG-win-x64.zip.sha256" \
+                   "artifacts/release/cde-migrate-$TAG-linux-x64.tar.gz" "artifacts/release/cde-migrate-$TAG-linux-x64.tar.gz.sha256"; do
             if [ ! -f "$f" ]; then
               echo "::error::Missing archive: $f"
               exit 1
@@ -396,7 +406,11 @@ jobs:
             "artifacts/release/cde-$TAG-win-x64.zip" \
             "artifacts/release/cde-$TAG-win-x64.zip.sha256" \
             "artifacts/release/cde-$TAG-linux-x64.tar.gz" \
-            "artifacts/release/cde-$TAG-linux-x64.tar.gz.sha256"
+            "artifacts/release/cde-$TAG-linux-x64.tar.gz.sha256" \
+            "artifacts/release/cde-migrate-$TAG-win-x64.zip" \
+            "artifacts/release/cde-migrate-$TAG-win-x64.zip.sha256" \
+            "artifacts/release/cde-migrate-$TAG-linux-x64.tar.gz" \
+            "artifacts/release/cde-migrate-$TAG-linux-x64.tar.gz.sha256"
 
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
           id=$(node "$cli" draft-for-tag --tag "$TAG" --releases-file "$RUNNER_TEMP/releases.json" | head -n1)
@@ -479,6 +493,10 @@ jobs:
             artifacts/release/cde-${{ env.TAG }}-win-x64.zip.sha256
             artifacts/release/cde-${{ env.TAG }}-linux-x64.tar.gz
             artifacts/release/cde-${{ env.TAG }}-linux-x64.tar.gz.sha256
+            artifacts/release/cde-migrate-${{ env.TAG }}-win-x64.zip
+            artifacts/release/cde-migrate-${{ env.TAG }}-win-x64.zip.sha256
+            artifacts/release/cde-migrate-${{ env.TAG }}-linux-x64.tar.gz
+            artifacts/release/cde-migrate-${{ env.TAG }}-linux-x64.tar.gz.sha256
           fail_on_unmatched_files: true
 
       # Release Drafter has no first-time-contributor detection, so borrow GitHub's own and append

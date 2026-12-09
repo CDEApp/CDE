@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Breaking: legacy `.cde` catalogs are no longer read
+
+- **breaking (all):** cde, cdeWin and cde-tauri read only `.cdex` catalogs. They no longer open the old MessagePack
+  `.cde` format at all. This is a breaking change, so it ships in a minor version, not a patch. The MessagePack
+  code is gone from `cdeLib`, and only `cde-migrate` still reads the old format. (#234)
+- **What to do:** convert every `.cde` catalog once, with `cde-migrate [path] [--dry-run] [--json]` or `cde migrate`.
+  It writes a `.cdex` beside each `.cde` and renames the source to `.cde.migrated`. Nothing is deleted, and a `.cde`
+  that already has a `.cdex` is skipped. Hashes in a `.cde` are not carried over, so run `cde hash` afterwards. See
+  https://github.com/CDEApp/CDE#cde-migrate.
+- **What you see until you convert:** `cde` prints `N legacy .cde catalogs found; run cde-migrate to convert them`
+  and exits 1 when the folder has no `.cdex`. cdeWin shows a message with the command. cde-tauri shows a notice with
+  the command to copy and a link to the docs. The apps find `.cde` files by name only. The **Migrate...** button and
+  `POST /catalogs/migrate` in cde-tauri are gone.
+- **Where it is:** `cde-migrate` is in the `cde` folder of the Windows zip and the Linux archive, and is also a
+  release asset on its own (`cde-migrate-<version>-win-x64.zip` and `cde-migrate-<version>-linux-x64.tar.gz`, each
+  with a `.sha256`). It is not in the `cdewin` or `cde-tauri` folders. It is frozen: it gets no new features.
+- **Last releases that read `.cde` directly:** 2.5.1 (the last stable release) and 2.6.0-rc.1 (the last
+  pre-release). Neither contains the removal, so stay on one of them if you cannot convert yet.
+- feature (cde): `cde update --desc` now edits the description of a `.cdex` in place, leaving every other column
+  untouched. It no longer touches a `.cde`. (#234)
+
 ### Hashing
 
 - feature (cde): `cde hash --filter "<query>"` hashes only the files that match an Everything-style query, for example
@@ -96,6 +117,9 @@
 
 ### Release
 
+- feature (release): `cde-migrate` is built with the other apps and shipped in the `cde` folder of both archives and
+  as its own asset per platform, each with a `.sha256`. CI runs it with `--dry-run` over the legacy test catalogs on
+  every pull request. (#234)
 - feature (release): Each release now also has `cde-<version>-linux-x64.tar.gz` (with a `.sha256`) beside the
   Windows zip. It holds `cde` and `cde-tauri` with its `cdeApi` sidecar, built on Ubuntu 22.04, with no
   installers and no `cdewin`. The release is published only when both builds succeed. **Known limit on Linux:**

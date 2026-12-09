@@ -31,7 +31,7 @@
   - [cde hash](#cde-hash)
   - [cde dupes](#cde-dupes)
   - [cde dump](#cde-dump)
-  - [cde migrate](#cde-migrate)
+  - [cde-migrate](#cde-migrate)
   - [Parameter Options](#parameter-options)
     - [Date Time Format for parameters](#date-time-format-for-parameters)
     - [Time Format for parameters](#time-format-for-parameters)
@@ -69,6 +69,8 @@ This application will continue to evolve driven by my own and a few friends desi
 This is a command line utility to scan, find, hash, and perform duplicate file identification.
 
 The executable `cde.exe` can be copied around by itself. It reads its settings from an `appsettings.json` file, which it finds for you and creates when there is none (see [appsettings.json](#appsettingsjson)).
+
+`cde-migrate` converts old `.cde` catalogs to `.cdex` (see [cde-migrate](#cde-migrate)). The `cde` archive holds it beside `cde`, and every release also has it as its own small download.
 
 ### cdeWin
 
@@ -162,7 +164,7 @@ Both `cdeWin` and `cde-tauri` are thin frontends over a shared, frontend-agnosti
 (`cdeAppCore`): catalog session, streamed search, shell actions and serializable DTOs. `cdeWin`
 calls the core in-process (keeping the zero-copy memory-mapped read path); `cde-tauri` calls the
 same services across the `cdeApi` boundary, so the catalog data stays in the sidecar and the WebView
-only ever sees small pages of results. The `.cde`/`.cdex` formats and the `cde` CLI are unchanged.
+only ever sees small pages of results. Both read only `.cdex` catalogs. The `cde` CLI is unchanged.
 
 See `src/cde-tauri/README.md` for how to build and run it.
 
@@ -182,11 +184,11 @@ cde-tauri keeps its settings in the Roaming Application Data folder of the curre
 - To reset the view or the colour rules, close the app and delete `ui-state.json` or `colour-rules.txt`.
 - `shell.json` uses the same `CustomCommands` array as cdeWin (see [Custom Shell Commands](#custom-shell-commands)), but cdeWin does not read this file. cde-tauri reads it only at startup, so restart the app after you change it.
 - Catalog files are not kept in the configuration folder. cde-tauri loads the catalogs in its catalog folder and one level below. To choose the catalog folder, use **File ▸ Open Folder…**; cde-tauri remembers it (`catalogDir` in `ui-state.json`) and opens it again next time. Until you choose one, the catalog folder is the current directory: when you start `cde-tauri.exe` from Explorer, this is normally the folder that contains the exe.
-- cde-tauri does not load legacy `.cde` catalogs: they load slowly and use a lot of memory. When the catalog folder has `.cde` files with no `.cdex` beside them, cde-tauri offers to convert them, in the same way as [cde migrate](#cde-migrate). If you choose **Not now**, it doesn't ask again for that folder (`legacyMigrateDismissed` in `ui-state.json`), but the status bar keeps a **Migrate…** button.
+- cde-tauri reads only `.cdex` catalogs. It never opens a `.cde` file. When the catalog folder has `.cde` files, cde-tauri lists how many it skipped and shows the `cde-migrate "<folder>"` command to copy, with a link to [cde-migrate](#cde-migrate). Run the command, then reload the catalogs. cde-tauri does not convert anything itself.
 
 ### Linux
 
-A release also has `cde-<version>-linux-x64.tar.gz` (with a `.sha256`), for 64-bit Linux. It holds `cde/` (the `cde` command line program and its `appsettings.json`) and `cde-tauri/` (the `cde-tauri` app and its `cdeApi` sidecar). There is no `cdewin`, because it is a Windows Forms app. There are no installers: extract the archive and run the programs.
+A release also has `cde-<version>-linux-x64.tar.gz` (with a `.sha256`), for 64-bit Linux. It holds `cde/` (the `cde` command line program, `cde-migrate` and the `appsettings.json`) and `cde-tauri/` (the `cde-tauri` app and its `cdeApi` sidecar). There is no `cdewin`, because it is a Windows Forms app. There are no installers: extract the archive and run the programs. `cde-migrate-<version>-linux-x64.tar.gz` (with a `.sha256`) holds `cde-migrate` alone.
 
 ```bash
 sha256sum -c cde-2.1.0-linux-x64.tar.gz.sha256
@@ -207,7 +209,7 @@ cd cde-2.1.0-linux-x64/cde
 
 - cde creates a separate catalog file for each file system it scans.
 
-- each catalog file ends with extension ".cdex". Catalogs made by older versions end with ".cde"; `cde migrate` converts them (see [cde migrate](#cde-migrate)).
+- each catalog file ends with extension ".cdex". `.cdex` is the only catalog format cde, cdeWin and cde-tauri read. Catalogs made by older versions end with ".cde"; `cde-migrate` converts them (see [cde-migrate](#cde-migrate)).
 - each catalog file created has a file name derived from where it was scanned. On Windows that is the drive letter, volume name and path or UNC path to the file system. On Linux and macOS it is the scan path alone (see below).
   - These canonical names are not enforced, but are used when cde updates hashes on a file system that has an old catalog file available.
   - Renaming files is not a problem if you are not using hashes or don't care about hashes.
@@ -239,7 +241,7 @@ cd cde-2.1.0-linux-x64/cde
 
   There is no mount-point detection. A rescan of the same path replaces its own catalog. Two limits: `/mnt/data_x` and `/mnt/data/x` both give `mnt_data_x`, because `/` and `_` cannot be told apart, and scanning `/` and then `/root` both give `root.cdex`. Both are rare; the later scan replaces the earlier catalog, so rename the earlier catalog file first if you want to keep both. Windows names do not change.
 
-- All catalog files in the current directory, or one directory below current directory will be loaded by cde or cdeWin when they are started.
+- All `.cdex` catalog files in the current directory, or one directory below current directory will be loaded by cde or cdeWin when they are started. A `.cde` file is not loaded. The apps count it by name and point you to `cde-migrate`.
 
   - The main reason for loading also from one directory down is to allow for file system permission to be applied to folders in the current directory to limit what catalog files are loaded by the current useres identity.
 
@@ -251,7 +253,7 @@ cd cde-2.1.0-linux-x64/cde
 
   - partial hashes are promoted to a hash of the entire file if another file is encountered with the same file length and a matching partial hash.
   - Compatibility note (issue #37): partial hashes made by older versions hashed the wrong block of the file. They are detected by the missing `PartialHashV2` flag, treated as not hashed, and recomputed by the next `cde hash`. Old catalogs stay readable and full hashes are unchanged. Downgrade caveat: an older build does not know the flag and may compare new partial hashes with old ones (missed duplicates), so re-run `cde hash` if you go back to an older build.
-  - Breaking change (issue #222): hashes are now XxHash128 instead of MurmurHash3. A catalog hashed by an older version has no XxHash128 flag in its header, so its hashes are treated as not hashed: `cde hash` recomputes them, a rescan does not reuse them, `cde migrate` writes a `.cdex` without hashes, and `cde dupes` ignores them. `cde hash` and `cde dupes` print one line per such catalog. `cde update --desc` re-saves a `.cde` without its old hashes; on a `.cdex` it rewrites only the description and leaves every other column, hashes included, as they were. Old catalogs stay readable and the `.cdex` version is unchanged. Downgrade caveat: an older build ignores the flag and may compare its own hashes with XxHash128 ones (missed duplicates), and a `cde hash` run by an older build drops the flag so the next new build recomputes everything; run `cde hash` with the new build after going back and forth.
+  - Breaking change (issue #222): hashes are now XxHash128 instead of MurmurHash3. A catalog hashed by an older version has no XxHash128 flag in its header, so its hashes are treated as not hashed: `cde hash` recomputes them, a rescan does not reuse them, `cde migrate` writes a `.cdex` without hashes, and `cde dupes` ignores them. `cde hash` and `cde dupes` print one line per such catalog. `cde update --desc` rewrites only the description of a `.cdex` and leaves every other column, hashes included, as they were. Old `.cdex` catalogs stay readable and the `.cdex` version is unchanged. Downgrade caveat: an older build ignores the flag and may compare its own hashes with XxHash128 ones (missed duplicates), and a `cde hash` run by an older build drops the flag so the next new build recomputes everything; run `cde hash` with the new build after going back and forth.
 
 - When scanning a file system that you already have a catalog file for, cde will scan the file system and then load the old catalog file looking for any hashes in the old catalog file that still match on file paths, file names and file sizes to copy to the newly updated catalog file. So the work of hashing a file system with unchanged files should not be lost.
 
@@ -524,7 +526,7 @@ This mode exists to provide file hashes to the Dupes mode.
   cde hash C-V3Win7-C__users.cdex
   ```
 
-  Hashing compares file sizes only within the catalogs being hashed. So a file whose only same-size match is in another catalog is not hashed this way: run `cde hash` with no argument to find duplicates across catalogs. A legacy `.cde` catalog can't be hashed; convert it first with [cde migrate](#cde-migrate).
+  Hashing compares file sizes only within the catalogs being hashed. So a file whose only same-size match is in another catalog is not hashed this way: run `cde hash` with no argument to find duplicates across catalogs. A legacy `.cde` catalog can't be hashed; convert it first with [cde-migrate](#cde-migrate).
 
   Failures: a file that cannot be read (locked, removed, access denied) is skipped, counted, and reported at the end as `Hashing finished with N errors`; the run still exits 0. An unexpected error that stops a hashing phase does not discard the work: the hashes completed so far are saved, then `cde hash` prints one summary line (`Hash FAILED: N files hashed, M files could not be read; ...`) and exits 1. A catalog that cannot be saved also exits 1.
 
@@ -537,8 +539,6 @@ It will hash files in descending file size order.
 If you have Hash running in Phase one and hit Ctrl-C it will actually move from Phase one of hashing to Phase two where files are checked if they need to be promoted to Full Hash to determine uniqueness.
 This second phase can also be interrupted with Ctrl-C.
 By doing this you can limit the hashing of files to try and run Dupes on a subset of the larger files in the cataloged file system.
-
-You can also use the option -minSize to limit the size of Hashed files and Dupes reported files
 
 ### cde dupes
 
@@ -568,34 +568,56 @@ Consider using -minHourAge to limit Hash and Dupes work if you are cleaning up f
 
 Output the full tree of file entries in the catologs in text format.
 
-### cde migrate
+### cde-migrate
 
-#### Valid Options for this mode
+`.cdex` is the only catalog format that cde, cdeWin and cde-tauri read. Older versions wrote `.cde` catalogs. No app opens a `.cde` file any more. The separate `cde-migrate` tool converts them, one way, and it is the only code that still reads the old format.
 
-`No filter options supported.`
+```batch
+cde-migrate [path] [--dry-run] [--json]
+cde migrate [path] [--dry-run] [--json]
+```
 
-This mode performs a one-way conversion of the original MessagePack `.cde` catalogs into the newer zero-copy columnar `.cdex` format. The `.cdex` format is laid out so it can be memory-mapped and searched without first deserialising the whole catalog into objects, which lowers memory use and speeds up load on large catalogs.
+`cde migrate` starts `cde-migrate` from the folder of `cde` and passes its arguments through. Both forms give the same output and exit code. If `cde-migrate` is not beside `cde`, `cde migrate` prints where it looked and exits 1.
 
-- With a path argument, only that single `.cde` file is converted:
+- `path` is one `.cde` file, or a folder. With no path, `cde-migrate` converts every `.cde` in the current directory and one directory below.
+- `--dry-run` loads and checks each catalog and reports what would happen. It writes and renames nothing.
+- `--json` prints one JSON line per catalog and then a `summary` line, for another program to read.
+- `--help` shows the usage and `--version` shows the version.
 
-  ```batch
-  cde migrate C-V3Win7-C__users.cde
-  ```
+```batch
+cde-migrate C-V3Win7-C__users.cde
+cde-migrate D:\catalogs --dry-run
+cde-migrate
+```
 
-- With no argument, every catalog discovered in the current directory and one directory below is converted (the same discovery rule used when loading catalogs):
+For each catalog `cde-migrate` writes a `.cdex` beside the source, with the same base name. It then renames the source to `.cde.migrated` (for example `C-V3Win7-C__users.cde.migrated`), so it is not found as a catalog again. Nothing is deleted.
 
-  ```batch
-  cde migrate
-  ```
+- A `.cde` that already has a `.cdex` of the same base name is skipped. An existing `.cdex` is never overwritten, because it may hold newer hashes.
+- An existing `.cde.migrated` is never overwritten. If the source can't be renamed, the `.cdex` is kept and a warning is printed.
+- A catalog that can't be loaded is reported and does not stop the run.
+- Hashes in a `.cde` are not carried over (issue #222). Run `cde hash` on the new catalog.
+- Ctrl-C leaves no partial file behind.
 
-For each catalog a `.cdex` file is written beside the source `.cde`, keeping the same base name. Then the source is renamed to `.cde.migrated` (for example `C-V3Win7-C__users.cde.migrated`), so it is not found as a catalog again. Nothing is deleted, so the conversion is non-destructive.
+The exit code is 0 when no catalog failed, 1 when any failed, 2 for a bad command line or a path that does not exist, and 130 when cancelled.
 
-- A `.cde` that already has a `.cdex` of the same base name is skipped, so an existing `.cdex` (which may hold newer hashes) is never overwritten.
-- An existing `.cde.migrated` is never overwritten. If the source can't be renamed, the `.cdex` is kept and cde prints a warning.
+With `--json`, each catalog line has an `outcome` of `migrated`, `migrated-not-renamed`, `skipped`, `failed` or, for a dry run, `would-migrate`:
 
-For each file converted cde prints the source and destination file names, their byte sizes and the entry count, then a summary of how many catalogs were migrated. Files that cannot be loaded are skipped and reported.
+```json
+{"type":"catalog","source":"D:\\cat\\one.cde","target":"D:\\cat\\one.cdex","outcome":"migrated","entries":10,"sourceBytes":381,"targetBytes":825}
+{"type":"summary","dryRun":false,"total":1,"migrated":1,"migratedNotRenamed":0,"wouldMigrate":0,"skipped":0,"failed":0}
+```
 
-> **Note:** older versions of cde and cdeWin can't read `.cdex` files and don't look for `.cde.migrated` files. To use a migrated catalog with an older version, rename its `.cde.migrated` file back to `.cde`.
+**Where to get it.** The `cde` archive of every release holds `cde-migrate` (`cde-migrate.exe` on Windows) beside `cde`. Each release also has `cde-migrate-<version>-win-x64.zip` and `cde-migrate-<version>-linux-x64.tar.gz`, each with a `.sha256`, for a machine that has only old catalogs. The `cdewin` and `cde-tauri` folders do not hold it.
+
+**What the apps show when they find a `.cde` file.** They look for `.cde` files by name and never read them.
+
+- `cde` prints `N legacy .cde catalogs found; run cde-migrate to convert them` on stderr. When the folder has no `.cdex` at all, the command then exits 1. Naming a `.cde` file as an argument prints `<file> is a legacy .cde catalog; run cde-migrate to convert it first`.
+- cdeWin shows a message box with the `cde-migrate "<folder>"` command and a link to this section.
+- cde-tauri shows a notice with the command to copy and a link to this section. Its `/catalogs` response lists the skipped files as `legacyCatalogs`.
+
+After you convert, reload the catalogs in the app.
+
+> **Note:** versions of cde and cdeWin before this change read `.cde` files and can't read `.cdex`. Their last releases are 2.5.1 (stable) and 2.6.0-rc.1. To use a migrated catalog with one of them, rename its `.cde.migrated` file back to `.cde`.
 
 ### Parameter Options
 

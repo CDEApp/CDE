@@ -4,8 +4,11 @@
 # Layout (the folder name is cde-<version>-linux-x64):
 #
 #   cde-<version>-linux-x64/
-#     cde/        cde + appsettings.json
+#     cde/        cde + cde-migrate + appsettings.json
 #     cde-tauri/  cde-tauri + cdeApi (the sidecar)
+#
+# cde-migrate (issue #234) sits beside cde, because `cde migrate` starts it from cde's own folder. It is not in
+# cde-tauri. It is also archived on its own, with a checksum, as cde-migrate-<version>-linux-x64.tar.gz.
 #
 # There is no cdewin: it is a Windows Forms app. cde comes from the Fallout build's artifacts folder
 # (`./build.sh PublishRelease --self-contained true --runtime linux-x64`). cde-tauri comes from
@@ -65,25 +68,36 @@ require() {
 
 # Check everything first, so a missing file never leaves a half-staged folder or an archive.
 require "$artifacts/cde/cde"
+require "$artifacts/cde-migrate/cde-migrate"
 if [[ "$with_tauri" = true ]]; then
   require "$tauri_dir/cde-tauri"
   require "$tauri_dir/cdeApi"
 fi
 
+migrate_name="cde-migrate-$version-linux-x64"
+migrate_stage="$out/$migrate_name"
+
 rm -rf "$stage" "$out/$name.tar.gz" "$out/$name.tar.gz.sha256"
+rm -rf "$migrate_stage" "$out/$migrate_name.tar.gz" "$out/$migrate_name.tar.gz.sha256"
 mkdir -p "$stage/cde"
 
 # Everything the cde publish wrote, subfolders included, except debug symbols.
 cp -R "$artifacts/cde/." "$stage/cde/"
 find "$stage/cde" -type f -name '*.pdb' -delete
-chmod +x "$stage/cde/cde"
+cp "$artifacts/cde-migrate/cde-migrate" "$stage/cde/"
+chmod +x "$stage/cde/cde" "$stage/cde/cde-migrate"
 
 if [[ "$with_tauri" = true ]]; then
   mkdir -p "$stage/cde-tauri"
   cp "$tauri_dir/cde-tauri" "$tauri_dir/cdeApi" "$stage/cde-tauri/"
   chmod +x "$stage/cde-tauri/cde-tauri" "$stage/cde-tauri/cdeApi"
 fi
+
+mkdir -p "$migrate_stage"
+cp "$artifacts/cde-migrate/cde-migrate" "$migrate_stage/"
+chmod +x "$migrate_stage/cde-migrate"
 echo "Staged $stage"
+echo "Staged $migrate_stage"
 
 # Relative names, from inside the out folder: tar reads "C:/..." as host:path on a Windows Git Bash.
 (
@@ -95,4 +109,10 @@ echo "Staged $stage"
   echo "Archived $out/$name.tar.gz"
   cat "$name.tar.gz.sha256"
   tar -tzvf "$name.tar.gz" | grep -v '/$' || true
+
+  tar --owner=0 --group=0 --numeric-owner -czf "$migrate_name.tar.gz" "$migrate_name"
+  printf '%s  %s\n' "$(sha256sum "$migrate_name.tar.gz" | cut -d' ' -f1)" "$migrate_name.tar.gz" > "$migrate_name.tar.gz.sha256"
+  echo "Archived $out/$migrate_name.tar.gz"
+  cat "$migrate_name.tar.gz.sha256"
+  tar -tzvf "$migrate_name.tar.gz" | grep -v '/$' || true
 )

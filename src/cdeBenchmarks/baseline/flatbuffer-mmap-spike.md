@@ -1,5 +1,7 @@
 # Spike: zero-copy columnar mmap catalog format
 
+> **Historical (issue #234).** This note describes the legacy `.cde` tree format and its MessagePack and FlatSharp readers, which no longer exist in the code. The commands and figures are kept as a record and do not reproduce.
+
 Branch `spike/flatbuffer-mmap-search`. Goal: prove (or kill) the idea of replacing in-memory
 catalog load with a **columnar struct-of-arrays file read zero-copy over a memory map**, so that
 "load" becomes `mmap` and search streams over the mapping — managed heap ≈ 0, working set ≈ pages

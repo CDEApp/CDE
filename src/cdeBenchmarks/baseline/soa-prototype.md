@@ -1,5 +1,7 @@
 # Prototype: Struct-of-Arrays (SoA) EntryStore
 
+> **Historical (issue #234).** This note describes the legacy `.cde` tree format and its MessagePack and FlatSharp readers, which no longer exist in the code. The commands and figures are kept as a record and do not reproduce.
+
 Feasibility + footprint measurement for replacing the pointer-based `DirEntry`/`RootEntry` tree
 with parallel value-type arrays (one slot per entry; tree shape via `int` firstChild/nextSibling/
 parent indices). Prototype: `src/cdeMemProbe/EntryStore.cs`. Measure:

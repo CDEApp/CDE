@@ -6,6 +6,7 @@
 # archive must not be published.
 #
 #   cde:        `cde --version` prints "cde <version>" optionally followed by "+<commit>".
+#   cde-migrate: `cde-migrate --version` prints "<version>" optionally followed by "+<commit>".
 #   cde-tauri:  the stamped "version" in tauri.conf.json and the [package] version in Cargo.toml.
 #               The app cannot be run headless on the runner, so its stamped sources are checked instead.
 #
@@ -46,7 +47,7 @@ ok()   { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; failed=true; }
 
 # Every file a release holds must be there.
-for f in cde/cde cde-tauri/cde-tauri cde-tauri/cdeApi; do
+for f in cde/cde cde/cde-migrate cde-tauri/cde-tauri cde-tauri/cdeApi; do
   if [[ ! -f "$root/$f" ]]; then fail "$f: file not found"; fi
 done
 
@@ -60,6 +61,16 @@ if [[ -f "$root/cde/cde" ]]; then
     ok "cde --version: $reported (expected $version)"
   else
     fail "cde --version: '$reported' (expected $version)"
+  fi
+fi
+
+# cde-migrate --version prints its informational version, "<version>" optionally followed by "+<commit>".
+if [[ -f "$root/cde/cde-migrate" ]]; then
+  migrate_reported="$("$root/cde/cde-migrate" --version 2>/dev/null | sed -n 1p || true)"
+  if [[ "${migrate_reported%%+*}" = "$version" ]]; then
+    ok "cde-migrate --version: $migrate_reported (expected $version)"
+  else
+    fail "cde-migrate --version: '$migrate_reported' (expected $version)"
   fi
 fi
 

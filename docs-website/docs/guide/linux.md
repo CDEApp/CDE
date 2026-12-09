@@ -7,7 +7,7 @@ title: Linux
 
 A release has `cde-<version>-linux-x64.tar.gz` (with a `.sha256` file) for 64-bit Linux. It holds:
 
-- `cde/`: the `cde` command line program and its `appsettings.json`;
+- `cde/`: the `cde` command line program, `cde-migrate` and the `appsettings.json`;
 - `cde-tauri/`: the `cde-tauri` application and its `cdeApi` helper.
 
 There is no `cdeWin`, because it is a Windows Forms application. There are no installers: extract the archive and run the programs.
