@@ -62,22 +62,19 @@ public static partial class CatalogFile
 
     // Windows refuses File.Move over a file that is open or mapped; a POSIX-semantics rename unlinks it instead, which
     // works when every holder shares delete. SMB shares answer ERROR_INVALID_PARAMETER, so any failure falls back.
-    internal static unsafe bool TryPosixRename(string staged, string target)
+    internal static bool TryPosixRename(string staged, string target)
     {
         using var handle = CreateFileW(staged, DeleteAccess, ShareAll, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
         if (handle.IsInvalid) return false;
 
         var nameOffset = (int)Marshal.OffsetOf<FileRenameInfo>(nameof(FileRenameInfo.FileName));
         var nameBytes = Encoding.Unicode.GetByteCount(target);
-        var buffer = new byte[nameOffset + nameBytes + sizeof(char)];
-        fixed (byte* p = buffer)
-        {
-            var info = (FileRenameInfo*)p;
-            info->Flags = ReplaceIfExists | PosixSemantics;
-            info->FileNameLength = (uint)nameBytes;
-            Encoding.Unicode.GetBytes(target, new Span<byte>(p + nameOffset, nameBytes));
-            return SetFileInformationByHandle(handle, FileRenameInfoEx, p, (uint)buffer.Length);
-        }
+        // The name runs on past the struct's one-char FileName; the zeroed array supplies its terminator.
+        var buffer = new byte[Math.Max(nameOffset + nameBytes + sizeof(char), Marshal.SizeOf<FileRenameInfo>())];
+        var info = new FileRenameInfo { Flags = ReplaceIfExists | PosixSemantics, FileNameLength = (uint)nameBytes };
+        MemoryMarshal.Write(buffer, in info);
+        Encoding.Unicode.GetBytes(target, buffer.AsSpan(nameOffset));
+        return SetFileInformationByHandle(handle, FileRenameInfoEx, buffer, (uint)buffer.Length);
     }
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
@@ -86,6 +83,6 @@ public static partial class CatalogFile
 
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool SetFileInformationByHandle(SafeFileHandle file, int fileInformationClass,
-        void* fileInformation, uint bufferSize);
+    private static partial bool SetFileInformationByHandle(SafeFileHandle file, int fileInformationClass,
+        byte[] fileInformation, uint bufferSize);
 }
