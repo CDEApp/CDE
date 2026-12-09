@@ -84,5 +84,5 @@ public static partial class CatalogFile
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetFileInformationByHandle(SafeFileHandle file, int fileInformationClass,
-        byte[] fileInformation, uint bufferSize);
+        [In] byte[] fileInformation, uint bufferSize);
 }
