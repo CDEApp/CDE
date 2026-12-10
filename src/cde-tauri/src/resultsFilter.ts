@@ -19,7 +19,7 @@ export function compileFilter(text: string, mode: FilterMode, field: FilterField
     return { kind: "ok", test: (r) => textOf(r).toLowerCase().includes(needle) };
   }
   try {
-    const re = new RegExp(text, "i");
+    const re = new RegExp(text, "i"); // NOSONAR S2631: the local user's own filter regex, run in their own webview; a slow pattern only stalls their own window (accepted risk)
     return { kind: "ok", test: (r) => re.test(textOf(r)) };
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : String(e) };
